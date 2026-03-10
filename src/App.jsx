@@ -384,11 +384,31 @@ export default function EstudioJR() {
   const recList = filtradas.filter(t=>t.tipo==="receita");
   const despList = filtradas.filter(t=>t.tipo==="despesa");
 
-  const dadosMes = [
-    { label: "jan.", receita: 4000, despesa: 2000 },
-    { label: "fev.", receita: 3000, despesa: 2500 },
-    { label: "mar.", receita: totRec, despesa: totDesp },
-  ];
+  // Lógica de Agrupamento por Mês (Últimos 6 meses)
+  const getDadosGrafico = () => {
+    const meses = [];
+    const hoje = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+      const label = d.toLocaleDateString("pt-BR", { month: "short" }).replace(".","");
+      const mesKey = d.getMonth();
+      const anoKey = d.getFullYear();
+
+      const transMes = transacoes.filter(t => {
+        const dt = new Date(t.data + "T12:00:00");
+        return dt.getMonth() === mesKey && dt.getFullYear() === anoKey;
+      });
+
+      meses.push({
+        label,
+        receita: transMes.filter(t => t.tipo === "receita").reduce((s, t) => s + t.valor, 0),
+        despesa: transMes.filter(t => t.tipo === "despesa").reduce((s, t) => s + t.valor, 0),
+      });
+    }
+    return meses;
+  };
+
+  const dadosGrafico = getDadosGrafico();
 
   const porCatRec = CAT_REC.map(c=>({name:c,value:transacoes.filter(t=>t.tipo==="receita"&&t.cat===c).reduce((s,t)=>s+t.valor,0)})).filter(e=>e.value>0);
   const porCatDesp = CAT_DESP.map(c=>({name:c,value:transacoes.filter(t=>t.tipo==="despesa"&&t.cat===c).reduce((s,t)=>s+t.valor,0)})).filter(e=>e.value>0);
@@ -529,12 +549,12 @@ export default function EstudioJR() {
                 </button>
               </div>
 
-              <SecLabel label="Receitas por mês" right={<Txt size={T.s10} color={T.red} weight={800}>1 MESES</Txt>} />
+              <SecLabel label="Receitas por mês" right={<Txt size={T.s10} color={T.red} weight={800}>6 MESES</Txt>} />
               <Card pad={0} style={{ overflow:"hidden", marginBottom:T.sp24 }}>
                 <ResponsiveContainer width="100%" height={120}>
-                  <AreaChart data={dadosMes}>
+                  <AreaChart data={dadosGrafico}>
                     <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={T.red} stopOpacity={0.4}/><stop offset="100%" stopColor={T.red} stopOpacity={0}/></linearGradient></defs>
-                    <XAxis dataKey="label" hide />
+                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{fill:T.t3, fontSize:10}} />
                     <Area type="monotone" dataKey="receita" stroke={T.red} strokeWidth={3} fill="url(#g)" />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -676,10 +696,15 @@ export default function EstudioJR() {
               <SecLabel label="Receita vs Despesa — 6 meses" />
               <Card pad={T.sp16} style={{ marginBottom:T.sp24 }}>
                 <ResponsiveContainer width="100%" height={160}>
-                  <BarChart data={dadosMes}>
+                  <BarChart data={dadosGrafico}>
                     <XAxis dataKey="label" tick={{fill:T.t3,fontSize:10}} axisLine={false} tickLine={false} />
-                    <Bar dataKey="receita" fill={T.grn} radius={[4,4,0,0]} barSize={20} />
-                    <Bar dataKey="despesa" fill={T.red} radius={[4,4,0,0]} barSize={20} />
+                    <Tooltip 
+                      contentStyle={{background:T.bg2, border:`1px solid ${T.lineHi}`, borderRadius:T.r12}}
+                      itemStyle={{fontSize:12, fontWeight:800}}
+                      formatter={(v)=>brl(v)}
+                    />
+                    <Bar dataKey="receita" fill={T.grn} radius={[4,4,0,0]} barSize={15} />
+                    <Bar dataKey="despesa" fill={T.red} radius={[4,4,0,0]} barSize={15} />
                   </BarChart>
                 </ResponsiveContainer>
               </Card>
