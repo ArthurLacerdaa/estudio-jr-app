@@ -45,7 +45,7 @@ const SEED = [
 ];
 
 const SEED_PROJETOS = [
-  { id: 101, cliente: "TESTE", status: "EM EXECUÇÃO", desc: "Sem descrição", antes: null, depois: null },
+  { id: 101, cliente: "TESTE", status: "EM EXECUÇÃO", desc: "Sem descrição", antes: null, depois: null, fone: "" },
 ];
 
 const CAT_REC  = ["Lanternagem","Pintura","Polimento","Soldagem","Outros"];
@@ -265,7 +265,7 @@ function ModalLancamento({ editData, projetos, onSave, onClose }) {
    MODAL PROJETO (NOVO/EDITAR)
 ═══════════════════════════════════════════════════════════════ */
 function ModalProjeto({ editData, onSave, onClose }) {
-  const [form, setForm] = useState(editData || { cliente:"", status:"PENDENTE", desc:"", antes:null, depois:null });
+  const [form, setForm] = useState(editData || { cliente:"", status:"PENDENTE", desc:"", fone:"", antes:null, depois:null });
   const set = (k, v) => setForm(f => ({ ...f, [k]:v }));
 
   const handleFoto = (campo, e) => {
@@ -377,6 +377,13 @@ export default function EstudioJR() {
   const [toast, setToast] = useState(null);
   const [saldoVis, setSaldoVis] = useState(true);
   const [filtroExt, setFiltroExt] = useState("todos");
+  const [filtroData, setFiltroData] = useState("mes"); // "mes" ou "tudo"
+  const [busca, setBusca] = useState(""); // para Extrato e Galeria
+
+  const mudarAba = (nova) => {
+    setAba(nova);
+    setBusca("");
+  };
 
   useEffect(() => { localStorage.setItem("jr_trans_v4", JSON.stringify(transacoes)); }, [transacoes]);
   useEffect(() => { localStorage.setItem("jr_projs_v4", JSON.stringify(projetos)); }, [projetos]);
@@ -390,7 +397,17 @@ export default function EstudioJR() {
   const margem = totRec > 0 ? ((saldo/totRec)*100).toFixed(1) : "0.0";
   const pctMeta = Math.min(100, (totRec / meta * 100)).toFixed(0);
 
-  const recentes = [...transacoes].sort((a,b)=>new Date(b.data)-new Date(a.data));
+  const hojeMes = hoje().substring(0, 7); // "YYYY-MM"
+
+  const recentes = [...transacoes]
+    .filter(t => {
+      const mes = t.data.substring(0, 7);
+      const bateData = filtroData === "mes" ? mes === hojeMes : true;
+      const bateBusca = t.desc.toLowerCase().includes(busca.toLowerCase()) || t.cat.toLowerCase().includes(busca.toLowerCase());
+      return bateData && bateBusca;
+    })
+    .sort((a,b)=>new Date(b.data)-new Date(a.data));
+
   const filtradas = recentes.filter(t => filtroExt==="todos" ? true : t.tipo===filtroExt);
   const recList = filtradas.filter(t=>t.tipo==="receita");
   const despList = filtradas.filter(t=>t.tipo==="despesa");
@@ -585,7 +602,7 @@ export default function EstudioJR() {
                 </ResponsiveContainer>
               </Card>
 
-              <SecLabel label="Últimos Serviços" right={<button onClick={()=>setAba("extrato")} style={{ background:"none", border:"none", color:T.red, fontSize:T.s11, fontWeight:800 }}>VER TUDO →</button>} />
+              <SecLabel label="Últimos Serviços" right={<button onClick={()=>mudarAba("extrato")} style={{ background:"none", border:"none", color:T.red, fontSize:T.s11, fontWeight:800 }}>VER TUDO →</button>} />
               {recentes.slice(0,3).map(t => <TransacaoRow key={t.id} t={t} compact />)}
             </div>
           )}
@@ -598,9 +615,27 @@ export default function EstudioJR() {
                 <button onClick={()=>setModalLanc({})} style={{ padding:"10px 20px", borderRadius:99, background:T.red, border:"none", color:"#fff", fontWeight:900, fontSize:T.s12 }}>+ LANÇAR</button>
               </div>
 
+              {/* Barra de Busca */}
+              <div style={{ background:T.bg2, borderRadius:T.r12, padding:`0 ${T.sp16}px`, marginBottom:T.sp16, border:`1px solid ${T.lineHi}`, display:"flex", alignItems:"center", gap:T.sp12 }}>
+                <span style={{ fontSize:18 }}>🔍</span>
+                <input 
+                  placeholder="Pesquisar serviço ou categoria..." 
+                  value={busca} 
+                  onChange={e => setBusca(e.target.value)}
+                  style={{ background:"none", border:"none", width:"100%", height:44, color:T.t1, outline:"none", fontSize:T.s14 }}
+                />
+              </div>
+
+              {/* Filtros */}
+              <div style={{ display:"flex", gap:T.sp8, marginBottom:T.sp12 }}>
+                {["mes","tudo"].map(f => (
+                  <button key={f} onClick={()=>setFiltroData(f)} style={{ padding:"8px 16px", borderRadius:T.r12, border:`1px solid ${filtroData===f?T.red:T.lineHi}`, background:filtroData===f?T.redBg:T.bg1, color:filtroData===f?T.red:T.t2, fontSize:T.s12, fontWeight:800 }}>{f==="mes"?"Este Mês":"Tudo"}</button>
+                ))}
+              </div>
+
               <div style={{ display:"flex", gap:T.sp8, marginBottom:T.sp24 }}>
                 {["todos","receita","despesa"].map(f => (
-                  <button key={f} onClick={()=>setFiltroExt(f)} style={{ padding:"10px 20px", borderRadius:T.r12, border:`1px solid ${filtroExt===f?T.red:T.lineHi}`, background:filtroExt===f?T.redBg:T.bg1, color:filtroExt===f?T.red:T.t2, fontSize:T.s12, fontWeight:800, textTransform:"capitalize" }}>{f==="todos"?"Todos":f==="receita"?"Receitas":"Despesas"}</button>
+                  <button key={f} onClick={()=>setFiltroExt(f)} style={{ padding:"8px 16px", borderRadius:T.r12, border:`1px solid ${filtroExt===f?T.red:T.lineHi}`, background:filtroExt===f?T.redBg:T.bg1, color:filtroExt===f?T.red:T.t2, fontSize:T.s12, fontWeight:800, textTransform:"capitalize" }}>{f==="todos"?"Todos":f==="receita"?"Receitas":"Despesas"}</button>
                 ))}
               </div>
 
@@ -642,7 +677,18 @@ export default function EstudioJR() {
                 <button onClick={()=>setModalProj({})} style={{ padding:"10px 20px", borderRadius:99, background:T.red, border:"none", color:"#fff", fontWeight:900, fontSize:T.s12 }}>+ NOVO</button>
               </div>
 
-              {projetos.map(p => {
+              {/* Barra de Busca Galeria */}
+              <div style={{ background:T.bg2, borderRadius:T.r12, padding:`0 ${T.sp16}px`, marginBottom:T.sp16, border:`1px solid ${T.lineHi}`, display:"flex", alignItems:"center", gap:T.sp12 }}>
+                <span style={{ fontSize:18 }}>🔍</span>
+                <input 
+                  placeholder="Pesquisar cliente ou veículo..." 
+                  value={busca} 
+                  onChange={e => setBusca(e.target.value)}
+                  style={{ background:"none", border:"none", width:"100%", height:44, color:T.t1, outline:"none", fontSize:T.s14 }}
+                />
+              </div>
+
+              {projetos.filter(p => p.cliente.toLowerCase().includes(busca.toLowerCase()) || p.desc.toLowerCase().includes(busca.toLowerCase())).map(p => {
                 const vinc = transacoes.filter(t=>t.projetoId===p.id);
                 const r = vinc.filter(t=>t.tipo==="receita").reduce((s,t)=>s+t.valor,0);
                 const d = vinc.filter(t=>t.tipo==="despesa").reduce((s,t)=>s+t.valor,0);
@@ -873,7 +919,7 @@ export default function EstudioJR() {
               Icon: ({ active }) => <svg width="22" height="22" fill="none" stroke={active?T.red:T.t3} strokeWidth={2} viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
             }
           ].map(tab => (
-            <button key={tab.id} onClick={()=>setAba(tab.id)} style={{ flex:1, background:"none", border:"none", display:"flex", flexDirection:"column", alignItems:"center", gap:4, cursor:"pointer" }}>
+            <button key={tab.id} onClick={()=>mudarAba(tab.id)} style={{ flex:1, background:"none", border:"none", display:"flex", flexDirection:"column", alignItems:"center", gap:4, cursor:"pointer" }}>
               <tab.Icon active={aba===tab.id}/>
               <Txt size={T.s10} weight={aba===tab.id?900:600} color={aba===tab.id?T.red:T.t3} style={{ letterSpacing:1, fontFamily:"'Barlow Condensed',sans-serif" }}>{tab.label}</Txt>
               {aba===tab.id && <div style={{ position:"absolute", bottom:0, width:28, height:2.5, background:T.red, borderRadius:"2px 2px 0 0" }}/>}
