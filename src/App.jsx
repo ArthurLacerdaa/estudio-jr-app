@@ -133,7 +133,7 @@ function ProgressBar({ pct, color, height=6 }) {
 /* ═══════════════════════════════════════════════════════════════
    SIDEBAR (MENU DE SEGURANÇA)
 ═══════════════════════════════════════════════════════════════ */
-function Sidebar({ open, onClose, onBackup, onRestore }) {
+function Sidebar({ open, onClose, onBackup, onRestore, meta, setMeta }) {
   return (
     <div style={{ position:"absolute", inset:0, zIndex:1500, background:"rgba(0,0,0,.6)", opacity: open ? 1 : 0, pointerEvents: open ? "all" : "none", transition:"opacity .3s", display:"flex" }} onClick={onClose}>
       <div style={{ width:320, height:"100%", background:T.bg0, borderRight:`1px solid ${T.lineHi}`, padding:T.sp24, transform: open ? "translateX(0)" : "translateX(-100%)", transition:"transform .3s cubic-bezier(.4,0,.2,1)" }} onClick={e=>e.stopPropagation()}>
@@ -142,6 +142,17 @@ function Sidebar({ open, onClose, onBackup, onRestore }) {
             <span style={{ fontSize:24, color:T.red }}>🛠️</span>
           </div>
           <Txt size={T.s20} weight={900} style={{ fontFamily:"'Barlow Condensed',sans-serif" }}>ESTUDIO JR</Txt>
+        </div>
+
+        <Txt size={10} weight={800} color={T.t3} style={{ display:"block", marginBottom:T.sp12, letterSpacing:1.5 }}>META MENSAL ATUAL</Txt>
+        <div style={{ background:T.bg2, borderRadius:T.r16, padding:T.sp12, border:`1px solid ${T.lineHi}`, marginBottom:T.sp32, display:"flex", alignItems:"center", gap:T.sp12 }}>
+          <Txt size={T.s16} weight={900} color={T.red}>R$</Txt>
+          <input 
+            type="number" 
+            value={meta} 
+            onChange={e => setMeta(Number(e.target.value))}
+            style={{ background:"none", border:"none", color:T.t1, fontSize:T.s20, fontWeight:900, outline:"none", width:"100%", fontFamily:"'Barlow Condensed',sans-serif" }}
+          />
         </div>
 
         <Txt size={T.s10} weight={800} color={T.t3} style={{ display:"block", marginBottom:T.sp20, letterSpacing:1.5 }}>MENU DE SEGURANÇA</Txt>
@@ -384,11 +395,11 @@ export default function EstudioJR() {
   const recList = filtradas.filter(t=>t.tipo==="receita");
   const despList = filtradas.filter(t=>t.tipo==="despesa");
 
-  // Lógica de Agrupamento por Mês (Últimos 6 meses)
-  const getDadosGrafico = () => {
+  // Lógica de Agrupamento por Mês (Últimos 12 meses para Anual)
+  const getDadosGrafico = (mesesCount = 6) => {
     const meses = [];
     const hoje = new Date();
-    for (let i = 5; i >= 0; i--) {
+    for (let i = mesesCount - 1; i >= 0; i--) {
       const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
       const label = d.toLocaleDateString("pt-BR", { month: "short" }).replace(".","");
       const mesKey = d.getMonth();
@@ -408,7 +419,21 @@ export default function EstudioJR() {
     return meses;
   };
 
-  const dadosGrafico = getDadosGrafico();
+  const dadosGrafico = getDadosGrafico(6);
+  const dadosGraficoAnual = getDadosGrafico(12);
+
+  // Lógica de Ranking de Serviços Mais Rentáveis
+  const getRankingRentabilidade = () => {
+    return CAT_REC.map(c => {
+      const rec = transacoes.filter(t => t.tipo === "receita" && t.cat === c).reduce((s, t) => s + t.valor, 0);
+      const desp = transacoes.filter(t => t.tipo === "despesa" && t.cat === c).reduce((s, t) => s + t.valor, 0);
+      return { name: c, lucro: rec - desp, receita: rec };
+    })
+    .filter(item => item.receita > 0)
+    .sort((a, b) => b.lucro - a.lucro);
+  };
+
+  const rankingRentabilidade = getRankingRentabilidade();
 
   const porCatRec = CAT_REC.map(c=>({name:c,value:transacoes.filter(t=>t.tipo==="receita"&&t.cat===c).reduce((s,t)=>s+t.valor,0)})).filter(e=>e.value>0);
   const porCatDesp = CAT_DESP.map(c=>({name:c,value:transacoes.filter(t=>t.tipo==="despesa"&&t.cat===c).reduce((s,t)=>s+t.valor,0)})).filter(e=>e.value>0);
@@ -478,7 +503,7 @@ export default function EstudioJR() {
       <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800;900&family=Barlow+Condensed:wght@700;800;900&display=swap" rel="stylesheet"/>
 
       {/* Overlays */}
-      <Sidebar open={sidebar} onClose={()=>setSidebar(false)} onBackup={doBackup} onRestore={doRestore} />
+        <Sidebar open={sidebar} onClose={()=>setSidebar(false)} onBackup={doBackup} onRestore={doRestore} meta={meta} setMeta={setMeta} />
       {modalLanc && <ModalLancamento editData={modalLanc.editData} projetos={projetos} onSave={salvarLanc} onClose={()=>setModalLanc(null)} />}
       {modalProj && <ModalProjeto editData={modalProj.editData} onSave={salvarProj} onClose={()=>setModalProj(null)} />}
       {toast && <div style={{ position:"absolute", top:70, left:20, right:20, zIndex:2000, background:toast.ok?T.grn:T.err, padding:12, borderRadius:12, color:"#fff", fontWeight:700, textAlign:"center", animation:"slideDown .3s ease" }}>{toast.msg}</div>}
@@ -519,7 +544,7 @@ export default function EstudioJR() {
 
                 <div style={{ marginBottom:T.sp20 }}>
                   <div style={{ display:"flex", justifyContent:"space-between", marginBottom:T.sp8 }}>
-                    <Txt size={T.s11} weight={800} color={T.t2}>META MENSAL (R$ 15k)</Txt>
+                    <Txt size={T.s11} weight={800} color={T.t2}>META MENSAL ({brl(meta)})</Txt>
                     <AnimNum value={pctMeta} size={T.s11} weight={900} color={T.t1} formatter={v => v.toFixed(0) + "%"} />
                   </div>
                   <ProgressBar pct={pctMeta} color={T.red} />
@@ -694,7 +719,7 @@ export default function EstudioJR() {
               </div>
 
               <SecLabel label="Receita vs Despesa — 6 meses" />
-              <Card pad={T.sp16} style={{ marginBottom:T.sp24 }}>
+              <Card pad={T.sp16} style={{ marginBottom:T.sp40 }}>
                 <ResponsiveContainer width="100%" height={160}>
                   <BarChart data={dadosGrafico}>
                     <XAxis dataKey="label" tick={{fill:T.t3,fontSize:10}} axisLine={false} tickLine={false} />
@@ -706,6 +731,22 @@ export default function EstudioJR() {
                     <Bar dataKey="receita" fill={T.grn} radius={[4,4,0,0]} barSize={15} />
                     <Bar dataKey="despesa" fill={T.red} radius={[4,4,0,0]} barSize={15} />
                   </BarChart>
+                </ResponsiveContainer>
+              </Card>
+
+              <SecLabel label="Desempenho Anual (12 Meses)" />
+              <Card pad={T.sp16} style={{ marginBottom:T.sp40 }}>
+                <ResponsiveContainer width="100%" height={180}>
+                  <AreaChart data={dadosGraficoAnual}>
+                    <defs>
+                      <linearGradient id="gAnualRec" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={T.grn} stopOpacity={0.2}/><stop offset="100%" stopColor={T.grn} stopOpacity={0}/></linearGradient>
+                      <linearGradient id="gAnualDesp" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={T.red} stopOpacity={0.1}/><stop offset="100%" stopColor={T.red} stopOpacity={0}/></linearGradient>
+                    </defs>
+                    <XAxis dataKey="label" tick={{fill:T.t3,fontSize:9}} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{background:T.bg2, border:`1px solid ${T.lineHi}`, borderRadius:T.r12}} formatter={(v)=>brl(v)} />
+                    <Area type="monotone" dataKey="receita" stroke={T.grn} strokeWidth={2} fill="url(#gAnualRec)" />
+                    <Area type="monotone" dataKey="despesa" stroke={T.red} strokeWidth={2} fill="url(#gAnualDesp)" />
+                  </AreaChart>
                 </ResponsiveContainer>
               </Card>
 
@@ -769,7 +810,7 @@ export default function EstudioJR() {
               </Card>
 
               <SecLabel label="Detalhamento de Despesas" />
-              <Card pad={T.sp16} style={{ marginBottom:T.sp24 }}>
+              <Card pad={T.sp16} style={{ marginBottom:T.sp40 }}>
                 {porCatDesp.map(item => {
                   const m = CAT[item.name] || CAT["Outros"];
                   const pct = (item.value / totDesp * 100).toFixed(0);
@@ -780,6 +821,31 @@ export default function EstudioJR() {
                         <div style={{ display:"flex", gap:8 }}><Txt size={T.s14} weight={800} color={T.err}>{brl(item.value)}</Txt><Txt size={T.s12} color={T.t3}>{pct}%</Txt></div>
                       </div>
                       <ProgressBar pct={pct} color={m.color} />
+                    </div>
+                  );
+                })}
+              </Card>
+
+              {/* Ranking de Rentabilidade */}
+              <SecLabel label="Ranking de Lucratividade" />
+              <Card pad={T.sp16} style={{ marginBottom:T.sp40 }}>
+                <Txt size={T.s12} color={T.t3} style={{ display:"block", marginBottom:T.sp16 }}>Categorias que trazem mais lucro real (Receita - Despesa)</Txt>
+                {rankingRentabilidade.map((item, idx) => {
+                  const m = CAT[item.name] || CAT["Outros"];
+                  return (
+                    <div key={item.name} style={{ display:"flex", alignItems:"center", gap:T.sp12, marginBottom:T.sp16 }}>
+                      <div style={{ width:24, height:24, borderRadius:99, background:idx===0?T.redBg:T.bg2, display:"flex", alignItems:"center", justifyContent:"center" }}>
+                        <Txt size={T.s10} weight={900} color={idx===0?T.red:T.t3}>{idx+1}º</Txt>
+                      </div>
+                      <span style={{ fontSize:20 }}>{m.icon}</span>
+                      <div style={{ flex:1 }}>
+                        <Txt size={T.s14} weight={700} style={{ display:"block" }}>{item.name}</Txt>
+                        <Txt size={T.s11} color={T.t3}>Total em serviços: {brl(item.receita)}</Txt>
+                      </div>
+                      <div style={{ textAlign:"right" }}>
+                        <Txt size={T.s14} weight={900} color={T.grn} style={{ display:"block" }}>+{brl(item.lucro)}</Txt>
+                        <Txt size={T.s10} weight={800} color={T.t3}>LUCRO LÍQUIDO</Txt>
+                      </div>
                     </div>
                   );
                 })}
