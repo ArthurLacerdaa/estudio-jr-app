@@ -14,26 +14,26 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 ══════════════════════════════════════════════════════════════════ */
 
 const T = {
-  bg0: "#080505",   // fundo do app (mais escuro/vinho)
-  bg1: "#141111",   // cards nível 1
-  bg2: "#1C1818",   // cards nível 2 / inputs
-  bg3: "#262222",   // hover states
-  line:   "rgba(255,255,255,0.04)",
-  lineHi: "rgba(255,255,255,0.10)",
-  lineR:  "rgba(227,30,36,0.20)",
-  t1: "#F2F2F2",  // títulos, valores
-  t2: "#8C8C8C",  // legendas, datas
-  t3: "#4A4A4A",  // placeholder
-  red:   "#E31E24",  // brand
-  redLo: "#B01519",
-  redBg: "rgba(227,30,36,0.10)",
-  redBo: "rgba(227,30,36,0.20)",
+  bg0: "#000000",   // preto puro
+  bg1: "#0C0C0C",   // cards nível 1
+  bg2: "#151515",   // cards nível 2 / inputs
+  bg3: "#1F1F1F",   // hover states
+  line:   "rgba(255,255,255,0.06)",
+  lineHi: "rgba(255,255,255,0.12)",
+  lineR:  "rgba(255,0,0,0.25)",
+  t1: "#FFFFFF",  // branco puro (como na logo)
+  t2: "#A0A0A0",  // cinza médio
+  t3: "#505050",  // placeholder
+  red:   "#FF0000",  // vermelho vibrante racing
+  redLo: "#CC0000",
+  redBg: "rgba(255,0,0,0.12)",
+  redBo: "rgba(255,0,0,0.30)",
   grn:   "#22C55E",  // receita
-  grnBg: "rgba(34,197,94,0.06)",
-  grnBo: "rgba(34,197,94,0.15)",
-  err:   "#F87171",  // despesa
-  errBg: "rgba(248,113,113,0.06)",
-  errBo: "rgba(248,113,113,0.15)",
+  grnBg: "rgba(34,197,94,0.08)",
+  grnBo: "rgba(34,197,94,0.20)",
+  err:   "#FF3B30",  // despesa (mais puxado pro vermelho vibrante)
+  errBg: "rgba(255,59,48,0.08)",
+  errBo: "rgba(255,59,48,0.20)",
   s10:10, s11:11, s12:12, s13:13, s14:14, s16:16, s18:18, s20:20, s24:24, s32:32,
   sp4:4, sp8:8, sp10:10, sp12:12, sp14:14, sp16:16, sp20:20, sp24:24, sp32:32, sp40:40,
   r8:8, r10:10, r12:12, r16:16, r20:20, r24:24,
@@ -52,17 +52,17 @@ const CAT_REC  = ["Lanternagem","Pintura","Polimento","Soldagem","Outros"];
 const CAT_DESP = ["Materiais","Funcionário","Aluguel","Utilidades","Equipamentos","Mão de Obra","Outros"];
 
 const CAT = {
-  "Lanternagem": { icon:"🔨", color:"#E31E24" },
-  "Pintura":     { icon:"🎨", color:"#FB923C" },
-  "Polimento":   { icon:"✨", color:"#FACC15" },
-  "Soldagem":    { icon:"👨‍🏭", color:"#60A5FA" },
-  "Materiais":   { icon:"🪣", color:"#FB923C" },
-  "Funcionário": { icon:"👥", color:"#60A5FA" },
-  "Aluguel":     { icon:"🏠", color:"#A78BFA" },
-  "Utilidades":  { icon:"⚡", color:"#FCD34D" },
-  "Equipamentos":{ icon:"🛠️", color:"#34D399" },
-  "Mão de Obra": { icon:"👷", color:"#93C5FD" },
-  "Outros":      { icon:"📦", color:"#6B7280" },
+  "Lanternagem": { icon:"🔨", color:"#FF0000" },
+  "Pintura":     { icon:"🎨", color:"#FF8000" },
+  "Polimento":   { icon:"✨", color:"#FFFF00" },
+  "Soldagem":    { icon:"👨‍🏭", color:"#0080FF" },
+  "Materiais":   { icon:"🪣", color:"#FF8000" },
+  "Funcionário": { icon:"👥", color:"#0080FF" },
+  "Aluguel":     { icon:"🏠", color:"#BF00FF" },
+  "Utilidades":  { icon:"⚡", color:"#FFFF00" },
+  "Equipamentos":{ icon:"🛠️", color:"#00FF80" },
+  "Mão de Obra": { icon:"👷", color:"#00BFFF" },
+  "Outros":      { icon:"📦", color:"#808080" },
 };
 
 // brl corrigido para não usar \u00a0 que buga a animação
@@ -107,7 +107,7 @@ function Txt({ size=T.s14, weight=400, color=T.t1, style={}, children }) {
 function Gap({ h=0, w=0 }) { return <div style={{ minHeight:h||undefined, minWidth:w||undefined, flexShrink:0 }}/>; }
 
 function Card({ children, style={}, pad=T.sp16 }) {
-  return <div style={{ background:T.bg1, border:`1px solid ${T.line}`, borderRadius:T.r16, padding:pad, ...style }}>{children}</div>;
+  return <div style={{ background:T.bg1, border:`1px solid ${T.line}`, borderLeft:`4px solid ${T.red}`, borderRadius:T.r16, padding:pad, ...style }}>{children}</div>;
 }
 
 function SecLabel({ label, right }) {
@@ -126,6 +126,29 @@ function ProgressBar({ pct, color, height=6 }) {
   return (
     <div style={{ height, background:T.bg2, borderRadius:99, overflow:"hidden" }}>
       <div style={{ height:"100%", width:`${Math.min(100,pct)}%`, background:color, borderRadius:99, transition:"width .6s ease" }}/>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   COMPONENTES VISUAIS EXCLUSIVOS (LOGO-BASED)
+═══════════════════════════════════════════════════════════════ */
+function ShieldHeader({ title, subtitle, onMenu }) {
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:T.sp12, paddingTop:T.sp12, paddingBottom:T.sp20 }}>
+      <button onClick={onMenu} style={{ background:T.bg2, border:`1px solid ${T.lineHi}`, width:44, height:44, borderRadius:T.r12, display:"flex", alignItems:"center", justifyContent:"center", boxShadow:`0 4px 12px rgba(0,0,0,0.5)` }}>
+        <svg width="22" height="22" fill="none" stroke={T.t1} strokeWidth="2.5" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div style={{ flex:1, display:"flex", alignItems:"center", gap:T.sp12 }}>
+        <div style={{ width:3, height:32, background:T.red, borderRadius:2 }} />
+        <div style={{ display:"flex", flexDirection:"column" }}>
+          <Txt size={T.s20} weight={900} style={{ fontFamily:"'Barlow Condensed',sans-serif", display:"block", lineHeight:1, letterSpacing:"-0.5px" }}>{title.toUpperCase()}</Txt>
+          {subtitle && <Txt size={10} weight={700} color={T.red} style={{ letterSpacing:1.2 }}>{subtitle.toUpperCase()}</Txt>}
+        </div>
+      </div>
+      <div style={{ width:60, height:40, display:"flex", alignItems:"center", justifyContent:"flex-end" }}>
+        <img src="/logo.png" alt="Logo" style={{ maxWidth:"100%", maxHeight:"100%", objectFit:"contain" }} onError={(e) => e.target.style.display='none'} />
+      </div>
     </div>
   );
 }
@@ -533,15 +556,7 @@ export default function EstudioJR() {
           {/* ══════════════ TELA: INÍCIO ═══════════════════════ */}
           {aba==="inicio" && (
             <div style={{ padding:`0 ${T.sp16}px` }}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", paddingTop:T.sp12, paddingBottom:T.sp16 }}>
-                <div style={{ display:"flex", alignItems:"center", gap:T.sp12 }}>
-                  <button onClick={()=>setSidebar(true)} style={{ background:T.bg2, border:`1px solid ${T.line}`, width:44, height:44, borderRadius:T.r12, display:"flex", alignItems:"center", justifyContent:"center" }}>
-                    <svg width="24" height="24" fill="none" stroke={T.t1} strokeWidth="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-                  </button>
-                  <Txt size={T.s20} weight={900} style={{ fontFamily:"'Barlow Condensed',sans-serif" }}>ESTUDIO JR</Txt>
-                </div>
-                <Txt size={T.s12} color={T.t3}>ter., 10 de mar.</Txt>
-              </div>
+              <ShieldHeader title="Estudio JR" subtitle="Pintura & Funilaria" onMenu={()=>setSidebar(true)} />
 
               {/* Card Saldo */}
               <div style={{ background:"linear-gradient(145deg, #2a0505 0%, #111111 100%)", borderRadius:T.r24, border:`1px solid ${T.lineR}`, padding:T.sp20, marginBottom:T.sp12 }}>
@@ -610,9 +625,11 @@ export default function EstudioJR() {
           {/* ══════════════ TELA: EXTRATO ══════════════════════ */}
           {aba==="extrato" && (
             <div style={{ padding:`0 ${T.sp16}px` }}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", paddingTop:T.sp12, paddingBottom:T.sp20 }}>
-                <Txt size={T.s24} weight={900} style={{ fontFamily:"'Barlow Condensed',sans-serif" }}>EXTRATO</Txt>
-                <button onClick={()=>setModalLanc({})} style={{ padding:"10px 20px", borderRadius:99, background:T.red, border:"none", color:"#fff", fontWeight:900, fontSize:T.s12 }}>+ LANÇAR</button>
+              <ShieldHeader title="Extrato" subtitle="Movimentações" onMenu={()=>setSidebar(true)} />
+
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:T.sp20 }}>
+                <Txt size={T.s14} weight={800} color={T.t3}>HISTÓRICO FINANCEIRO</Txt>
+                <button onClick={()=>setModalLanc({})} style={{ padding:"10px 20px", borderRadius:99, background:T.red, border:"none", color:"#fff", fontWeight:900, fontSize:T.s12, boxShadow:`0 4px 15px ${T.redBg}` }}>+ LANÇAR</button>
               </div>
 
               {/* Barra de Busca */}
@@ -669,12 +686,11 @@ export default function EstudioJR() {
           {/* ══════════════ TELA: GALERIA ══════════════════════ */}
           {aba==="galeria" && (
             <div style={{ padding:`0 ${T.sp16}px` }}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", paddingTop:T.sp12, paddingBottom:T.sp20 }}>
-                <div>
-                  <Txt size={T.s24} weight={900} style={{ fontFamily:"'Barlow Condensed',sans-serif", display:"block" }}>GALERIA</Txt>
-                  <Txt size={T.s14} color={T.t3}>Portfólio de serviços</Txt>
-                </div>
-                <button onClick={()=>setModalProj({})} style={{ padding:"10px 20px", borderRadius:99, background:T.red, border:"none", color:"#fff", fontWeight:900, fontSize:T.s12 }}>+ NOVO</button>
+              <ShieldHeader title="Galeria" subtitle="Portfólio de Serviços" onMenu={()=>setSidebar(true)} />
+
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:T.sp20 }}>
+                <Txt size={T.s14} weight={800} color={T.t3}>MEUS TRABALHOS</Txt>
+                <button onClick={()=>setModalProj({})} style={{ padding:"10px 20px", borderRadius:99, background:T.red, border:"none", color:"#fff", fontWeight:900, fontSize:T.s12, boxShadow:`0 4px 15px ${T.redBg}` }}>+ NOVO</button>
               </div>
 
               {/* Barra de Busca Galeria */}
@@ -741,10 +757,7 @@ export default function EstudioJR() {
           {/* ══════════════ TELA: RELATÓRIO ════════════════════ */}
           {aba==="relatorio" && (
             <div style={{ padding:`0 ${T.sp16}px` }}>
-              <div style={{ paddingTop:T.sp12, paddingBottom:T.sp20 }}>
-                <Txt size={T.s24} weight={900} style={{ fontFamily:"'Barlow Condensed',sans-serif", display:"block" }}>RELATÓRIO</Txt>
-                <Txt size={T.s14} color={T.t3}>Visão financeira da oficina</Txt>
-              </div>
+              <ShieldHeader title="Relatório" subtitle="Análise de Performance" onMenu={()=>setSidebar(true)} />
 
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:T.sp10, marginBottom:T.sp24 }}>
                 <div style={{ background:T.bg1, borderRadius:T.r16, padding:T.sp12, textAlign:"center", border:`1px solid ${T.line}` }}>
