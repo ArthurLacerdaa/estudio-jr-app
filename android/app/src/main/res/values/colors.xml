@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Estudio JR brand -->
+    <color name="colorPrimary">#E31E24</color>
+    <color name="colorPrimaryDark">#0D0D0D</color>
+    <color name="colorAccent">#E31E24</color>
+    <!-- Status bar & nav bar (dark theme) -->
+    <color name="statusBarBackground">#0D0D0D</color>
+    <color name="navigationBarBackground">#0D0D0D</color>
+    <!-- Splash screen -->
+    <color name="splash_background">#0D0D0D</color>
+</resources>

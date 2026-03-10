@@ -1,0 +1,18 @@
+{
+  "appId": "com.estudiojr.app",
+  "appName": "Estudio JR",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0D0D0D"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "backgroundColor": "#0D0D0D"
+    }
+  }
+}

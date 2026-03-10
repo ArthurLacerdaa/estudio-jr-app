@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+.idea/
+.gradle/
+build/
+*.iml
+
+# Build outputs
+dist/
+android/app/build/
+android/build/
+android/capacitor-cordova-android-plugins/build/
+
+# Local configuration
+local.properties
+.DS_Store
+Thumbs.db
+
+# Backup and temp files
+*.log
+*.bak

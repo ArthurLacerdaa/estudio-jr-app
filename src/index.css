@@ -1,0 +1,41 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: 'Barlow', 'Barlow Condensed', sans-serif;
+  background: #0D0D0D;
+  color: #F2F2F2;
+  overflow-x: hidden;
+}
+
+/* Safe area for notched phones */
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+input, button, select, textarea {
+  font-family: inherit;
+}
+
+input[type=date]::-webkit-calendar-picker-indicator {
+  filter: invert(.35);
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
