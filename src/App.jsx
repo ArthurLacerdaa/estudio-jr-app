@@ -49,7 +49,7 @@ const SEED_PROJETOS = [
 ];
 
 const CAT_REC  = ["Lanternagem","Pintura","Polimento","Soldagem","Outros"];
-const CAT_DESP = ["Materiais","Funcionário","Aluguel","Utilidades","Equipamentos","Mão de Obra","Outros"];
+const CAT_DESP = ["Materiais","Colaboradores","Aluguel","Utilidades","Equipamentos","Mão de Obra","Outros"];
 
 const CAT = {
   "Lanternagem": { icon:"🔨", color:"#FF0000" },
@@ -57,7 +57,7 @@ const CAT = {
   "Polimento":   { icon:"✨", color:"#FFFF00" },
   "Soldagem":    { icon:"👨‍🏭", color:"#0080FF" },
   "Materiais":   { icon:"🪣", color:"#FF8000" },
-  "Funcionário": { icon:"👥", color:"#0080FF" },
+  "Colaboradores": { icon:"👥", color:"#0080FF" },
   "Aluguel":     { icon:"🏠", color:"#BF00FF" },
   "Utilidades":  { icon:"⚡", color:"#FFFF00" },
   "Equipamentos":{ icon:"🛠️", color:"#00FF80" },
@@ -212,73 +212,181 @@ function Sidebar({ open, onClose, onBackup, onRestore, meta, setMeta }) {
 ═══════════════════════════════════════════════════════════════ */
 function ModalLancamento({ editData, projetos, onSave, onClose }) {
   const [form, setForm] = useState(() => {
-    const def = { data:hoje(), tipo:"receita", cat:"Lanternagem", desc:"", valor:"", projetoId:null };
+    const def = { data: hoje(), dataEntrega: hoje(), tipo: "receita", cats: ["Lanternagem"], desc: "", valor: "", projetoId: null, parcelado: false, status: "recebido" };
+    // Migração: se editData tem 'cat' (antigo), converte para 'cats' (novo)
+    if (editData && editData.cat && !editData.cats) {
+      editData.cats = [editData.cat];
+    }
     return (editData && Object.keys(editData).length > 0) ? { ...def, ...editData } : def;
   });
-  const cats = form.tipo === "receita" ? CAT_REC : CAT_DESP;
+  const disponiveis = form.tipo === "receita" ? CAT_REC : CAT_DESP;
 
-  const set = (k, v) => setForm(f => ({ ...f, [k]:v, ...(k==="tipo"?{cat:v==="receita"?"Lanternagem":"Materiais"}:{}) }));
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v, ...(k === "tipo" ? { cats: [v === "receita" ? "Lanternagem" : "Materiais"] } : {}) }));
+
+  const toggleCat = (c) => {
+    setForm(f => {
+      if (f.tipo === "despesa") {
+        return { ...f, cats: [c] };
+      }
+      const jaTem = f.cats.includes(c);
+      if (jaTem && f.cats.length > 1) return { ...f, cats: f.cats.filter(x => x !== c) };
+      if (!jaTem) return { ...f, cats: [...f.cats, c] };
+      return f;
+    });
+  };
+
+  const handleSave = () => {
+    if (form.parcelado && form.tipo === "receita") {
+      const valorTotal = +form.valor;
+      const valorParcela = valorTotal / 2;
+
+      const p1 = { ...form, desc: `${form.desc} (Sinal 50%)`, valor: valorParcela, parcelado: false, status: "recebido" };
+      const p2 = { ...form, desc: `${form.desc} (Saldo 50%)`, valor: valorParcela, data: form.dataEntrega, parcelado: false, status: "pendente" };
+      onSave(p1, p2);
+    } else {
+      onSave(form);
+    }
+  };
 
   return (
-    <div style={{ position:"absolute", inset:0, zIndex:1600, background:"rgba(0,0,0,.8)", backdropFilter:"blur(12px)", display:"flex", flexDirection:"column", justifyContent:"flex-end" }}>
-      <div style={{ background:T.bg0, borderRadius:`${T.r24}px ${T.r24}px 0 0`, borderTop:`2px solid ${T.red}`, padding:`${T.sp16}px ${T.sp16}px ${T.sp40}px`, maxHeight:"94%", overflowY:"auto", animation:"slideUp .3s ease" }}>
-        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:T.sp24 }}>
+    <div style={{ position: "absolute", inset: 0, zIndex: 1600, background: "rgba(0,0,0,.8)", backdropFilter: "blur(12px)", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+      <div style={{ background: T.bg0, borderRadius: `${T.r24}px ${T.r24}px 0 0`, borderTop: `2px solid ${T.red}`, padding: `${T.sp16}px ${T.sp16}px ${T.sp40}px`, maxHeight: "94%", overflowY: "auto", animation: "slideUp .3s ease" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: T.sp24 }}>
           <div>
-            <Txt size={T.s10} weight={800} color={T.red} style={{ display:"block", letterSpacing:1.5 }}>ESTUDIO JR</Txt>
-            <Txt size={T.s20} weight={900} style={{ fontFamily:"'Barlow Condensed',sans-serif" }}>NOVO LANÇAMENTO</Txt>
+            <Txt size={T.s10} weight={800} color={T.red} style={{ display: "block", letterSpacing: 1.5 }}>ESTUDIO JR</Txt>
+            <Txt size={T.s20} weight={900} style={{ fontFamily: "'Barlow Condensed',sans-serif" }}>{editData?.id ? "EDITAR LANÇAMENTO" : "NOVO LANÇAMENTO"}</Txt>
           </div>
-          <button onClick={onClose} style={{ background:T.bg2, border:"none", width:40, height:40, borderRadius:99, color:T.t2, fontSize:20 }}>✕</button>
+          <button onClick={onClose} style={{ background: T.bg2, border: "none", width: 40, height: 40, borderRadius: 99, color: T.t2, fontSize: 20 }}>✕</button>
         </div>
 
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:T.sp12, marginBottom:T.sp24 }}>
-          {[["receita","💰 Receita",T.grn],["despesa","📤 Despesa",T.err]].map(([v,l,c])=>(
-            <button key={v} onClick={()=>set("tipo",v)} style={{ padding:T.sp16, borderRadius:T.r12, border:`1px solid ${form.tipo===v ? c : T.lineHi}`, background:form.tipo===v ? `${c}15` : T.bg1, color:form.tipo===v ? c : T.t3, fontWeight:800, fontSize:T.s14, cursor:"pointer", transition:".2s" }}>{l}</button>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.sp12, marginBottom: T.sp24 }}>
+          {[["receita", "💰 Receita", T.grn], ["despesa", "📤 Despesa", T.err]].map(([v, l, c]) => (
+            <button key={v} onClick={() => set("tipo", v)} style={{ padding: T.sp16, borderRadius: T.r12, border: `1px solid ${form.tipo === v ? c : T.lineHi}`, background: form.tipo === v ? `${c}15` : T.bg1, color: form.tipo === v ? c : T.t3, fontWeight: 800, fontSize: T.s14, cursor: "pointer", transition: ".2s" }}>{l}</button>
           ))}
         </div>
 
-        <div style={{ marginBottom:T.sp24 }}>
-          <Txt size={T.s10} weight={800} color={T.t2} style={{ display:"block", marginBottom:T.sp8, letterSpacing:1 }}>VALOR</Txt>
-          <div style={{ background:T.bg2, border:`1px solid ${form.tipo==="receita"?T.grnBo:T.errBo}`, borderRadius:T.r16, padding:T.sp16, display:"flex", alignItems:"center", gap:T.sp12 }}>
-            <Txt size={T.s24} weight={900} color={T.t3} style={{ fontFamily:"'Barlow Condensed',sans-serif" }}>R$</Txt>
-            <input type="number" inputMode="decimal" placeholder="0,00" value={form.valor} onChange={e=>set("valor",e.target.value)} style={{ background:"none", border:"none", width:"100%", color:form.tipo==="receita"?T.grn:T.err, fontSize:32, fontWeight:900, outline:"none", fontFamily:"'Barlow Condensed',sans-serif" }} />
+        <div style={{ marginBottom: T.sp24 }}>
+          <Txt size={T.s10} weight={800} color={T.t2} style={{ display: "block", marginBottom: T.sp8, letterSpacing: 1 }}>VALOR TOTAL</Txt>
+          <div style={{ background: T.bg2, border: `1px solid ${form.tipo === "receita" ? T.grnBo : T.errBo}`, borderRadius: T.r16, padding: T.sp16, display: "flex", alignItems: "center", gap: T.sp12 }}>
+            <Txt size={T.s24} weight={900} color={T.t3} style={{ fontFamily: "'Barlow Condensed',sans-serif" }}>R$</Txt>
+            <input type="number" inputMode="decimal" placeholder="0,00" value={form.valor} onChange={e => set("valor", e.target.value)} style={{ background: "none", border: "none", width: "100%", color: form.tipo === "receita" ? T.grn : T.err, fontSize: 32, fontWeight: 900, outline: "none", fontFamily: "'Barlow Condensed',sans-serif" }} />
           </div>
+          {form.parcelado && form.valor > 0 && (
+            <div style={{ marginTop: T.sp8, padding: T.sp8, background: T.grnBg, borderRadius: T.r8, border: `1px dashed ${T.grnBo}` }}>
+              <Txt size={T.s12} weight={700} color={T.grn}>Sinal: {brl(form.valor / 2)} (Hoje) + Saldo: {brl(form.valor / 2)} (Entrega)</Txt>
+            </div>
+          )}
         </div>
 
-        <div style={{ marginBottom:T.sp24 }}>
-          <Txt size={T.s10} weight={800} color={T.t2} style={{ display:"block", marginBottom:T.sp12, letterSpacing:1 }}>CATEGORIA</Txt>
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:T.sp12 }}>
-            {cats.map(c => {
+        {form.tipo === "receita" && !editData?.id && (
+          <div style={{ marginBottom: T.sp24 }}>
+            <button
+              onClick={() => set("parcelado", !form.parcelado)}
+              style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: T.sp16, background: form.parcelado ? T.redBg : T.bg2, border: `1px solid ${form.parcelado ? T.red : T.lineHi}`, borderRadius: T.r16, cursor: "pointer" }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: T.sp12 }}>
+                <span style={{ fontSize: 20 }}>🗓️</span>
+                <div style={{ textAlign: "left" }}>
+                  <Txt size={T.s14} weight={800} color={form.parcelado ? T.red : T.t1}>Regra 50% Entrada / 50% Entrega</Txt>
+                  <Txt size={T.s11} color={T.t3} style={{ display: "block" }}>Sinal cai hoje. Saldo cai na entrega.</Txt>
+                </div>
+              </div>
+              <div style={{ width: 24, height: 24, borderRadius: 99, border: `2px solid ${form.parcelado ? T.red : T.t3}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                {form.parcelado && <div style={{ width: 12, height: 12, borderRadius: 99, background: T.red }} />}
+              </div>
+            </button>
+          </div>
+        )}
+
+        <div style={{ marginBottom: T.sp24 }}>
+          <Txt size={T.s10} weight={800} color={T.t2} style={{ display: "block", marginBottom: T.sp12, letterSpacing: 1 }}>{form.tipo === "receita" ? "CATEGORIAS (PODE SELECIONAR VÁRIAS)" : "CATEGORIA DA DESPESA"}</Txt>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.sp12 }}>
+            {disponiveis.map(c => {
               const m = CAT[c] || CAT["Outros"];
-              const sel = form.cat === c;
+              const sel = form.cats.includes(c);
               return (
-                <button key={c} onClick={()=>set("cat",c)} style={{ display:"flex", alignItems:"center", gap:T.sp12, padding:T.sp14, borderRadius:T.r12, border:`1px solid ${sel ? m.color : T.lineHi}`, background:sel ? `${m.color}15` : T.bg2, cursor:"pointer", transition:".2s" }}>
-                  <span style={{ fontSize:18 }}>{m.icon}</span>
-                  <Txt size={T.s14} weight={800} color={sel ? m.color : T.t2}>{c}</Txt>
+                <button 
+                  key={c} 
+                  onClick={() => toggleCat(c)} 
+                  style={{ 
+                    display: "flex", 
+                    alignItems: "center", 
+                    gap: T.sp12, 
+                    padding: T.sp14, 
+                    borderRadius: T.r12, 
+                    border: `1px solid ${sel ? m.color : T.lineHi}`, 
+                    background: sel ? `${m.color}15` : T.bg2, 
+                    cursor: "pointer", 
+                    transition: ".2s",
+                    position: "relative",
+                    overflow: "hidden"
+                  }}
+                >
+                  {sel && (
+                    <div style={{ 
+                      position: "absolute", 
+                      top: 0, 
+                      right: 0, 
+                      width: 24, 
+                      height: 24, 
+                      background: m.color, 
+                      borderRadius: "0 0 0 12px", 
+                      display: "flex", 
+                      alignItems: "center", 
+                      justifyContent: "center",
+                      boxShadow: "0 2px 4px rgba(0,0,0,0.3)"
+                    }}>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </div>
+                  )}
+                  <span style={{ fontSize: 18, filter: sel ? "none" : "grayscale(100%)", opacity: sel ? 1 : 0.6 }}>{m.icon}</span>
+                  <Txt size={T.s14} weight={sel ? 800 : 600} color={sel ? T.t1 : T.t3}>{c}</Txt>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div style={{ marginBottom:T.sp24 }}>
-          <Txt size={T.s10} weight={800} color={T.t2} style={{ display:"block", marginBottom:T.sp8, letterSpacing:1 }}>DESCRIÇÃO DO SERVIÇO</Txt>
-          <input placeholder="Ex.: Funilaria completa — Civic 2022" value={form.desc} onChange={e=>set("desc",e.target.value)} style={{ width:"100%", padding:T.sp16, background:T.bg2, border:`1px solid ${T.lineHi}`, borderRadius:T.r12, color:T.t1, fontSize:T.s16, outline:"none", boxSizing:"border-box" }} />
+        <div style={{ marginBottom: T.sp24 }}>
+          <Txt size={T.s10} weight={800} color={T.t2} style={{ display: "block", marginBottom: T.sp8, letterSpacing: 1 }}>DESCRIÇÃO DO SERVIÇO</Txt>
+          <input placeholder="Ex.: Funilaria completa — Civic 2022" value={form.desc} onChange={e => set("desc", e.target.value)} style={{ width: "100%", padding: T.sp16, background: T.bg2, border: `1px solid ${T.lineHi}`, borderRadius: T.r12, color: T.t1, fontSize: T.s16, outline: "none", boxSizing: "border-box" }} />
         </div>
 
-        <div style={{ marginBottom:T.sp24 }}>
-          <Txt size={T.s10} weight={800} color={T.t2} style={{ display:"block", marginBottom:T.sp8, letterSpacing:1 }}>DATA</Txt>
-          <input type="date" value={form.data} onChange={e=>set("data",e.target.value)} style={{ width:"100%", padding:T.sp16, background:T.bg2, border:`1px solid ${T.lineHi}`, borderRadius:T.r12, color:T.t1, fontSize:T.s16, outline:"none", boxSizing:"border-box" }} />
+        <div style={{ display: "grid", gridTemplateColumns: form.parcelado ? "1fr 1fr" : "1fr", gap: T.sp12, marginBottom: T.sp24 }}>
+          <div>
+            <Txt size={T.s10} weight={800} color={T.t2} style={{ display: "block", marginBottom: T.sp8, letterSpacing: 1 }}>{form.parcelado ? "DATA DO SINAL" : "DATA"}</Txt>
+            <input type="date" value={form.data} onChange={e => set("data", e.target.value)} style={{ width: "100%", padding: T.sp16, background: T.bg2, border: `1px solid ${T.lineHi}`, borderRadius: T.r12, color: T.t1, fontSize: T.s16, outline: "none", boxSizing: "border-box" }} />
+          </div>
+          {form.parcelado && (
+            <div>
+              <Txt size={T.s10} weight={800} color={T.red} style={{ display: "block", marginBottom: T.sp8, letterSpacing: 1 }}>DATA DE ENTREGA</Txt>
+              <input type="date" value={form.dataEntrega} onChange={e => set("dataEntrega", e.target.value)} style={{ width: "100%", padding: T.sp16, background: T.bg2, border: `1px solid ${T.redBo}`, borderRadius: T.r12, color: T.t1, fontSize: T.s16, outline: "none", boxSizing: "border-box" }} />
+            </div>
+          )}
         </div>
 
-        <div style={{ marginBottom:T.sp32 }}>
-          <Txt size={T.s10} weight={800} color={T.t2} style={{ display:"block", marginBottom:T.sp8, letterSpacing:1 }}>VINCULAR A PROJETO DA GALERIA (OPCIONAL)</Txt>
-          <select value={form.projetoId || ""} onChange={e=>set("projetoId", e.target.value ? +e.target.value : null)} style={{ width:"100%", padding:T.sp16, background:T.bg2, border:`1px solid ${T.lineHi}`, borderRadius:T.r12, color:T.t1, fontSize:T.s16, outline:"none", appearance:"none" }}>
+        {form.tipo === "receita" && !form.parcelado && (
+          <div style={{ marginBottom: T.sp24 }}>
+            <Txt size={T.s10} weight={800} color={T.t2} style={{ display: "block", marginBottom: T.sp8, letterSpacing: 1 }}>STATUS DO PAGAMENTO</Txt>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.sp12 }}>
+              {[["recebido", "✅ Recebido"], ["pendente", "⏳ Pendente"]].map(([v, l]) => (
+                <button key={v} onClick={() => set("status", v)} style={{ padding: T.sp12, borderRadius: T.r12, border: `1px solid ${form.status === v ? T.red : T.lineHi}`, background: form.status === v ? T.redBg : T.bg2, color: form.status === v ? T.red : T.t3, fontWeight: 800, fontSize: T.s12 }}>{l}</button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div style={{ marginBottom: T.sp32 }}>
+          <Txt size={T.s10} weight={800} color={T.t2} style={{ display: "block", marginBottom: T.sp8, letterSpacing: 1 }}>VINCULAR A PROJETO DA GALERIA (OPCIONAL)</Txt>
+          <select value={form.projetoId || ""} onChange={e => set("projetoId", e.target.value ? +e.target.value : null)} style={{ width: "100%", padding: T.sp16, background: T.bg2, border: `1px solid ${T.lineHi}`, borderRadius: T.r12, color: T.t1, fontSize: T.s16, outline: "none", appearance: "none" }}>
             <option value="">Nenhum projeto selecionado</option>
             {projetos.map(p => <option key={p.id} value={p.id}>{p.cliente}</option>)}
           </select>
         </div>
 
-        <button onClick={()=>onSave(form)} style={{ width:"100%", padding:T.sp16, borderRadius:T.r16, border:"none", background:T.red, color:"#fff", fontSize:T.s16, fontWeight:900, cursor:"pointer", boxShadow:`0 8px 24px ${T.redBg}` }}>SALVAR LANÇAMENTO</button>
+        <button onClick={handleSave} style={{ width: "100%", padding: T.sp16, borderRadius: T.r16, border: "none", background: T.red, color: "#fff", fontSize: T.s16, fontWeight: 900, cursor: "pointer", boxShadow: `0 8px 24px ${T.redBg}` }}>{form.parcelado ? "CRIAR 2 LANÇAMENTOS" : "SALVAR LANÇAMENTO"}</button>
       </div>
     </div>
   );
@@ -353,26 +461,57 @@ function ModalProjeto({ editData, onSave, onClose }) {
 /* ═══════════════════════════════════════════════════════════════
    COMPONENTES DE TELA
 ═══════════════════════════════════════════════════════════════ */
-function TransacaoRow({ t, onEdit, onDelete, compact=false }) {
+function TransacaoRow({ t, onEdit, onDelete, onCheck, compact = false }) {
   const [open, setOpen] = useState(false);
-  const m = CAT[t.cat] || CAT["Outros"];
+  // Compatibilidade com transações antigas (que têm 'cat' em vez de 'cats')
+  const listaCats = t.cats || [t.cat || "Outros"];
+  const mPrincipal = CAT[listaCats[0]] || CAT["Outros"];
+  
   const rec = t.tipo === "receita";
+  const pendente = t.status === "pendente";
+  
+  // Lógica de atraso: data anterior a hoje e status pendente
+  const isAtrasado = pendente && new Date(t.data + "T23:59:59") < new Date();
 
   return (
-    <div style={{ background:T.bg1, border:`1px solid ${T.line}`, borderRadius:T.r20, overflow:"hidden", marginBottom:T.sp8 }}>
-      <div style={{ display:"flex", alignItems:"center", gap:T.sp16, padding:T.sp14, cursor:"pointer" }} onClick={()=>!compact && setOpen(!open)}>
-        <div style={{ width:44, height:44, borderRadius:T.r12, background:m.color+"15", border:`1px solid ${m.color}25`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20 }}>{m.icon}</div>
-        <div style={{ flex:1 }}>
-          <Txt size={T.s16} weight={700} style={{ display:"block" }}>{t.desc}</Txt>
-          <div style={{ display:"flex", alignItems:"center", gap:T.sp8, marginTop:2 }}>
-            <Txt size={T.s12} color={T.t2}>{fmtD(t.data)}</Txt>
-            <span style={{ width:3, height:3, borderRadius:99, background:T.t3 }}/>
-            <Txt size={T.s10} weight={800} color={m.color} style={{ background:m.color+"15", padding:"2px 6px", borderRadius:T.r4 }}>{t.cat.toUpperCase()}</Txt>
+    <div style={{ background: T.bg1, border: `1px solid ${isAtrasado ? T.red : (pendente ? T.redBo : T.line)}`, borderLeft: isAtrasado ? `4px solid ${T.red}` : (pendente ? `4px dashed ${T.red}` : `4px solid ${rec ? T.grn : T.err}`), borderRadius: T.r20, overflow: "hidden", marginBottom: T.sp8, opacity: (pendente && !isAtrasado) ? 0.8 : 1, position: "relative" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: T.sp16, padding: T.sp14, cursor: "pointer" }} onClick={() => !compact && setOpen(!open)}>
+        <div style={{ width: 44, height: 44, borderRadius: T.r12, background: isAtrasado ? T.redBg : (pendente ? T.bg2 : mPrincipal.color + "15"), border: `1px solid ${isAtrasado ? T.red : (pendente ? T.lineHi : mPrincipal.color + "25")}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>
+          {isAtrasado ? "⚠️" : (pendente ? "⏳" : mPrincipal.icon)}
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Txt size={T.s16} weight={700} style={{ display: "block" }}>{t.desc}</Txt>
+            {isAtrasado ? (
+              <div style={{ background: T.red, padding: "1px 6px", borderRadius: 4 }}><Txt size={8} weight={900}>ATRASADO</Txt></div>
+            ) : pendente && (
+              <div style={{ background: T.bg3, padding: "1px 6px", borderRadius: 4 }}><Txt size={8} weight={900}>PENDENTE</Txt></div>
+            )}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+            <Txt size={T.s12} color={isAtrasado ? T.red : T.t2}>{fmtD(t.data)}</Txt>
+            <span style={{ width: 3, height: 3, borderRadius: 99, background: T.t3 }} />
+            {listaCats.map(c => {
+              const info = CAT[c] || CAT["Outros"];
+              return (
+                <Txt key={c} size={T.s9} weight={800} color={pendente ? T.t3 : info.color} style={{ background: pendente ? T.bg2 : info.color + "15", padding: "2px 6px", borderRadius: T.r4, border: `1px solid ${pendente ? T.lineHi : info.color + "20"}` }}>{c.toUpperCase()}</Txt>
+              );
+            })}
           </div>
         </div>
-        <div style={{ textAlign:"right" }}>
-          <AnimNum value={t.valor} size={T.s16} weight={800} color={rec?T.grn:T.err} style={{ display:"block" }} />
-          {!compact && <Txt size={T.s10} color={T.t3} style={{ display:"block" }}>▼ ações</Txt>}
+        <div style={{ textAlign: "right", display: "flex", alignItems: "center", gap: T.sp12 }}>
+          <div>
+            <AnimNum value={t.valor} size={T.s16} weight={800} color={isAtrasado ? T.red : (pendente ? T.t2 : (rec ? T.grn : T.err))} style={{ display: "block" }} />
+            {!compact && <Txt size={T.s10} color={T.t3} style={{ display: "block" }}>▼ ações</Txt>}
+          </div>
+          {pendente && (
+            <button 
+              onClick={(e) => { e.stopPropagation(); onCheck(t); }} 
+              style={{ width: 32, height: 32, borderRadius: 99, background: isAtrasado ? T.red : T.bg2, border: `1px solid ${isAtrasado ? T.red : T.lineHi}`, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", transition: "0.2s" }}
+            >
+              ✓
+            </button>
+          )}
         </div>
       </div>
       {open && (
@@ -402,6 +541,176 @@ export default function EstudioJR() {
   const [filtroExt, setFiltroExt] = useState("todos");
   const [filtroData, setFiltroData] = useState("mes"); // "mes" ou "tudo"
   const [busca, setBusca] = useState(""); // para Extrato e Galeria
+  const [mensagensIA, setMensagensIA] = useState([
+    { role: "bot", text: "Olá! Sou o Assistente do Estudio JR. Como posso ajudar você hoje? Posso responder sobre seus lucros, serviços pendentes ou buscar veículos específicos." }
+  ]);
+  const [perguntaIA, setPerguntaIA] = useState("");
+  const chatEndRef = useRef(null);
+
+  const handleCheck = (t) => {
+    setTransacoes(ts => ts.map(x => x.id === t.id ? { ...x, status: "recebido" } : x));
+    toast$("Pagamento confirmado!");
+  };
+
+  const processarIA = () => {
+    if (!perguntaIA.trim()) return;
+    const p = perguntaIA.toLowerCase();
+    const novas = [...mensagensIA, { role: "user", text: perguntaIA }];
+    setMensagensIA(novas);
+    setPerguntaIA("");
+
+    setTimeout(() => {
+      let resp = "";
+      
+      const ultimaRespBot = mensagensIA.filter(m => m.role === "bot").slice(-1)[0]?.text || "";
+      const contextoPendente = ultimaRespBot.includes("receber") || ultimaRespBot.includes("pendente");
+
+      const hojeDt = new Date();
+      const mesAtual = hojeDt.getMonth();
+      const anoAtual = hojeDt.getFullYear();
+
+      // Funções auxiliares para IA
+      const getTransMes = (mes, ano) => transacoes.filter(t => {
+        const dt = new Date(t.data + "T12:00:00");
+        return dt.getMonth() === mes && dt.getFullYear() === ano;
+      });
+
+      const getDetalheProjetos = (listaTrans) => {
+        const nomes = listaTrans.map(t => {
+          const proj = projetos.find(proj => proj.id === t.projetoId);
+          return proj ? proj.cliente : null;
+        }).filter(n => n !== null);
+        
+        const unicos = [...new Set(nomes)];
+        const temAvulso = listaTrans.some(t => !t.projetoId);
+        
+        let txt = "";
+        if (unicos.length > 0) txt += ` provenientes dos projetos: ${unicos.join(", ")}.`;
+        if (temAvulso) txt += unicos.length > 0 ? " Além de valores não vinculados a projetos." : " provenientes de lançamentos avulsos (sem projeto).";
+        return txt || ".";
+      };
+
+      // 1. Identificação de Intenção (Prioridade para termos de tempo)
+      const querEsteMes = p.includes("este mês") || p.includes("esse mês") || p.includes("neste mês");
+      const querProxMes = p.includes("mês que vem") || p.includes("proximo mes") || p.includes("próximo mês");
+      const querReceber = p.includes("receber") || p.includes("pendente") || p.includes("falta") || p.includes("atrasado");
+      const querLucro = p.includes("lucro") || p.includes("ganhei") || p.includes("faturamento") || (p.includes("saldo") && !querReceber);
+      const querDespesa = p.includes("despesa") || p.includes("gastei") || p.includes("custo") || p.includes("saída") || p.includes("pagamento") || p.includes("paguei");
+      const querProjetos = p.includes("projeto") || p.includes("carro") || p.includes("veiculo") || p.includes("galeria");
+
+      // 2. Lógica para buscar gastos por nome ou termo na descrição
+      // Normalização: removemos termos de comando e artigos comuns para focar no nome/termo
+      const stopWords = ["quanto", "gastei", "com", "o", "a", "os", "as", "paguei", "para", "de", "do", "da", "meu", "gasto", "pagamento", "pelo", "pela", "no", "na"];
+      const tokens = p.split(/\s+/).filter(t => t.length > 1 && !stopWords.includes(t));
+      
+      // Tentativa de extração via Regex (padrões comuns)
+      const matchCom = p.match(/(?:com|paguei|para|gastei com|pagamento do|pagamento da|sobre|pro|pra)\s+([a-zà-ú0-9]+)/i);
+      const termoPrincipal = matchCom ? matchCom[1].toLowerCase() : (tokens.length > 0 ? tokens[tokens.length - 1] : "");
+
+      if (querEsteMes && querReceber) {
+        const transMes = getTransMes(mesAtual, anoAtual);
+        const penMes = transMes.filter(t => t.tipo === "receita" && t.status === "pendente");
+        const total = penMes.reduce((s,t) => s + t.valor, 0);
+        resp = `Você ainda tem ${brl(total)} para receber até o final deste mês${getDetalheProjetos(penMes)}`;
+      } else if (querEsteMes) {
+        const transMes = getTransMes(mesAtual, anoAtual);
+        const recMes = transMes.filter(t => t.tipo === "receita" && t.status === "recebido").reduce((s,t) => s + t.valor, 0);
+        resp = `Neste mês, você já recebeu um total de ${brl(recMes)} em caixa.`;
+      } else if (querProxMes && querReceber) {
+        const proxMes = (mesAtual + 1) % 12;
+        const proxAno = mesAtual === 11 ? anoAtual + 1 : anoAtual;
+        const transProx = getTransMes(proxMes, proxAno);
+        const penProx = transProx.filter(t => t.tipo === "receita" && t.status === "pendente");
+        const total = penProx.reduce((s,t) => s + t.valor, 0);
+        resp = `Para o mês que vem, você tem uma previsão de ${brl(total)} a receber${getDetalheProjetos(penProx)}`;
+      } else if (querDespesa && termoPrincipal && termoPrincipal.length > 2 && !p.includes("maior") && !p.includes("mais")) {
+        // BUSCA ULTRA-SENSÍVEL: Procura o termo em qualquer parte da descrição ou categoria
+        const gastosBusca = transacoes.filter(t => 
+          t.tipo === "despesa" && 
+          (t.desc.toLowerCase().includes(termoPrincipal) || 
+           (t.cats || [t.cat]).some(c => c?.toLowerCase().includes(termoPrincipal)))
+        );
+        
+        const totalBusca = gastosBusca.reduce((s,t) => s + t.valor, 0);
+        if (gastosBusca.length > 0) {
+          resp = `Encontrei ${gastosBusca.length} despesas relacionadas a "${termoPrincipal.toUpperCase()}". Total: ${brl(totalBusca)}.`;
+        } else {
+          // Fallback: busca por tokens se o termo principal falhou
+          const fallbackTermo = tokens.find(tk => transacoes.some(t => t.tipo === "despesa" && t.desc.toLowerCase().includes(tk)));
+          if (fallbackTermo) {
+            const gastosF = transacoes.filter(t => t.tipo === "despesa" && t.desc.toLowerCase().includes(fallbackTermo));
+            resp = `Não achei nada específico para "${termoPrincipal.toUpperCase()}", mas encontrei ${gastosF.length} gastos com "${fallbackTermo.toUpperCase()}" totalizando ${brl(gastosF.reduce((s,t)=>s+t.valor,0))}.`;
+          } else {
+            resp = `Não encontrei nenhum registro de gasto relacionado a "${termoPrincipal.toUpperCase()}".`;
+          }
+        }
+      } else if (querReceber || (contextoPendente && (p.includes("qual") || p.includes("quais") || p.includes("projeto") || p.includes("carro")))) {
+        const itens = transacoes.filter(t => t.tipo === "receita" && t.status === "pendente");
+        const atrasados = itens.filter(t => new Date(t.data + "T23:59:59") < hojeDt);
+        const totPen = itens.reduce((s,t) => s + t.valor, 0);
+        
+        if (p.includes("atraso") || p.includes("atrasado")) {
+          if (atrasados.length > 0) {
+            const lista = atrasados.map(t => `• ${t.desc}: ${brl(t.valor)} (vencido em ${fmtD(t.data)})`).join("\n");
+            resp = `Você tem ${brl(atrasados.reduce((s,t)=>s+t.valor,0))} em atraso atualmente. Detalhes:\n${lista}`;
+          } else {
+            resp = "Excelente notícia! Não há nenhum pagamento em atraso no momento.";
+          }
+        } else {
+          if (itens.length > 0) {
+            const lista = itens.map(t => {
+              const proj = projetos.find(proj => proj.id === t.projetoId);
+              const atraso = new Date(t.data + "T23:59:59") < hojeDt ? " (⚠️ ATRASADO)" : "";
+              return `• ${proj ? proj.cliente : t.desc}: ${brl(t.valor)}${atraso}`;
+            }).join("\n");
+            resp = `Você tem um total de ${brl(totPen)} a receber. Detalhamento:\n${lista}`;
+          } else {
+            resp = "Não encontrei nenhum valor pendente de recebimento no momento.";
+          }
+        }
+      } else if (querDespesa) {
+        const porCat = porCatDesp.sort((a,b) => b.value - a.value);
+        if (p.includes("colaborador")) {
+          const valorFunc = transacoes.filter(t => t.tipo === "despesa" && (t.cats || [t.cat]).includes("Colaboradores")).reduce((s,t) => s + t.valor, 0);
+          resp = `Seu gasto total com colaboradores é de ${brl(valorFunc)}.`;
+        } else if (p.includes("mais") || p.includes("maior") || p.includes("ranking")) {
+          const ranking = porCat.slice(0,3).map((c, i) => `${i+1}º ${c.name}: ${brl(c.value)}`).join("\n");
+          resp = `Suas 3 maiores categorias de despesa são:\n${ranking}`;
+        } else {
+          resp = `Suas despesas totais somam ${brl(totDesp)}. A categoria que mais consome recursos é ${porCat[0]?.name || "Nenhuma"} (${brl(porCat[0]?.value || 0)}).`;
+        }
+      } else if (querLucro) {
+        resp = `O faturamento que já entrou em caixa é ${brl(totRec)}. Após subtrair ${brl(totDesp)} de despesas, seu lucro real disponível hoje é ${brl(saldo)}.`;
+      } else if (querProjetos) {
+        const emExec = projetos.filter(x => x.status === "EM EXECUÇÃO");
+        resp = `Você tem ${projetos.length} projetos cadastrados. ${emExec.length} estão "Em Execução" no momento: ${emExec.map(e => e.cliente).join(", ") || "nenhum"}.`;
+      } else {
+        const buscaProj = projetos.find(x => p.includes(x.cliente.toLowerCase()) || x.cliente.toLowerCase().includes(p));
+        if (buscaProj) {
+          const v = transacoes.filter(t => t.projetoId === buscaProj.id);
+          const r = v.filter(t => t.tipo === "receita" && t.status === "recebido").reduce((s, t) => s + t.valor, 0);
+          const rp = v.filter(t => t.tipo === "receita" && t.status === "pendente").reduce((s, t) => s + t.valor, 0);
+          const d = v.filter(t => t.tipo === "despesa").reduce((s, t) => s + t.valor, 0);
+          resp = `Ficha do veículo ${buscaProj.cliente}:\n• Status: ${buscaProj.status}\n• Valor já pago: ${brl(r)}\n• Valor pendente: ${brl(rp)}\n• Custos de materiais/obra: ${brl(d)}\n• Lucro Real deste carro: ${brl(r - d)}.`;
+        } else {
+          // Busca ultra-sensível genérica em descrições
+          const buscaGen = transacoes.filter(t => t.desc.toLowerCase().includes(termoPrincipal) && termoPrincipal.length > 2);
+          if (buscaGen.length > 0) {
+            const totG = buscaGen.reduce((s,t) => s + t.valor, 0);
+            resp = `Encontrei ${buscaGen.length} registros contendo "${termoPrincipal.toUpperCase()}". O total envolvido é ${brl(totG)}.`;
+          } else {
+            resp = "Ainda estou aprendendo a processar essa pergunta! Tente algo como 'quanto recebi este mês', 'quem está me devendo', 'maiores gastos' ou o nome de um veículo.";
+          }
+        }
+      }
+
+      setMensagensIA([...novas, { role: "bot", text: resp }]);
+    }, 600);
+  };
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [mensagensIA]);
 
   const mudarAba = (nova) => {
     setAba(nova);
@@ -414,11 +723,13 @@ export default function EstudioJR() {
 
   const toast$ = (msg, ok=true) => { setToast({msg,ok}); setTimeout(()=>setToast(null), 3000); };
 
-  const totRec = transacoes.filter(t=>t.tipo==="receita").reduce((s,t)=>s+t.valor,0);
-  const totDesp = transacoes.filter(t=>t.tipo==="despesa").reduce((s,t)=>s+t.valor,0);
+  const totRec = transacoes.filter(t => t.tipo === "receita" && t.status !== "pendente").reduce((s, t) => s + t.valor, 0);
+  const totDesp = transacoes.filter(t => t.tipo === "despesa").reduce((s, t) => s + t.valor, 0);
   const saldo = totRec - totDesp;
-  const margem = totRec > 0 ? ((saldo/totRec)*100).toFixed(1) : "0.0";
+  const margem = totRec > 0 ? ((saldo / totRec) * 100).toFixed(1) : "0.0";
   const pctMeta = Math.min(100, (totRec / meta * 100)).toFixed(0);
+
+  const totPendente = transacoes.filter(t => t.tipo === "receita" && t.status === "pendente").reduce((s, t) => s + t.valor, 0);
 
   const hojeMes = hoje().substring(0, 7); // "YYYY-MM"
 
@@ -426,7 +737,9 @@ export default function EstudioJR() {
     .filter(t => {
       const mes = t.data.substring(0, 7);
       const bateData = filtroData === "mes" ? mes === hojeMes : true;
-      const bateBusca = t.desc.toLowerCase().includes(busca.toLowerCase()) || t.cat.toLowerCase().includes(busca.toLowerCase());
+      const cats = t.cats || [t.cat || "Outros"];
+      const bateBusca = t.desc.toLowerCase().includes(busca.toLowerCase()) || 
+                       cats.some(c => c.toLowerCase().includes(busca.toLowerCase()));
       return bateData && bateBusca;
     })
     .sort((a,b)=>new Date(b.data)-new Date(a.data));
@@ -465,8 +778,8 @@ export default function EstudioJR() {
   // Lógica de Ranking de Serviços Mais Rentáveis
   const getRankingRentabilidade = () => {
     return CAT_REC.map(c => {
-      const rec = transacoes.filter(t => t.tipo === "receita" && t.cat === c).reduce((s, t) => s + t.valor, 0);
-      const desp = transacoes.filter(t => t.tipo === "despesa" && t.cat === c).reduce((s, t) => s + t.valor, 0);
+      const rec = transacoes.filter(t => t.tipo === "receita" && (t.cats || [t.cat]).includes(c)).reduce((s, t) => s + t.valor, 0);
+      const desp = transacoes.filter(t => t.tipo === "despesa" && (t.cats || [t.cat]).includes(c)).reduce((s, t) => s + t.valor, 0);
       return { name: c, lucro: rec - desp, receita: rec };
     })
     .filter(item => item.receita > 0)
@@ -475,13 +788,30 @@ export default function EstudioJR() {
 
   const rankingRentabilidade = getRankingRentabilidade();
 
-  const porCatRec = CAT_REC.map(c=>({name:c,value:transacoes.filter(t=>t.tipo==="receita"&&t.cat===c).reduce((s,t)=>s+t.valor,0)})).filter(e=>e.value>0);
-  const porCatDesp = CAT_DESP.map(c=>({name:c,value:transacoes.filter(t=>t.tipo==="despesa"&&t.cat===c).reduce((s,t)=>s+t.valor,0)})).filter(e=>e.value>0);
+  const porCatRec = CAT_REC.map(c=>({name:c,value:transacoes.filter(t=>t.tipo==="receita"&&(t.cats||[t.cat]).includes(c)).reduce((s,t)=>s+t.valor,0)})).filter(e=>e.value>0);
+  const porCatDesp = CAT_DESP.map(c=>({name:c,value:transacoes.filter(t=>t.tipo==="despesa"&&(t.cats||[t.cat]).includes(c)).reduce((s,t)=>s+t.valor,0)})).filter(e=>e.value>0);
 
-  const salvarLanc = form => {
-    if (modalLanc.editData?.id) setTransacoes(ts => ts.map(t => t.id===modalLanc.editData.id ? {...form, id:t.id, valor:+form.valor} : t));
-    else setTransacoes(ts => [{...form, id:Date.now(), valor:+form.valor}, ...ts]);
-    setModalLanc(null); toast$("Lançamento salvo!");
+  const salvarLanc = (p1, p2) => {
+    if (p2) {
+      // Caso de parcelamento (p1 e p2 são os dois lançamentos)
+      const idBase = Date.now();
+      setTransacoes(ts => [
+        { ...p1, id: idBase, valor: +p1.valor },
+        { ...p2, id: idBase + 1, valor: +p2.valor },
+        ...ts
+      ]);
+      toast$("2 parcelas criadas!");
+    } else {
+      // Caso normal ou edição
+      if (modalLanc.editData?.id) {
+        setTransacoes(ts => ts.map(t => t.id === modalLanc.editData.id ? { ...p1, id: t.id, valor: +p1.valor } : t));
+        toast$("Lançamento atualizado!");
+      } else {
+        setTransacoes(ts => [{ ...p1, id: Date.now(), valor: +p1.valor }, ...ts]);
+        toast$("Lançamento salvo!");
+      }
+    }
+    setModalLanc(null);
   };
 
   const salvarProj = form => {
@@ -559,20 +889,30 @@ export default function EstudioJR() {
               <ShieldHeader title="Estudio JR" subtitle="Pintura & Funilaria" onMenu={()=>setSidebar(true)} />
 
               {/* Card Saldo */}
-              <div style={{ background:"linear-gradient(145deg, #2a0505 0%, #111111 100%)", borderRadius:T.r24, border:`1px solid ${T.lineR}`, padding:T.sp20, marginBottom:T.sp12 }}>
-                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:T.sp4 }}>
-                  <Txt size={T.s11} weight={800} color={T.t3} style={{ letterSpacing:1.5 }}>SALDO DO PERÍODO</Txt>
-                  <button onClick={()=>setSaldoVis(!saldoVis)} style={{ background:"none", border:"none", color:T.t3 }}>{saldoVis?"👁":"🙈"}</button>
+              <div style={{ background: "linear-gradient(145deg, #2a0505 0%, #111111 100%)", borderRadius: T.r24, border: `1px solid ${T.lineR}`, padding: T.sp20, marginBottom: T.sp12 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: T.sp4 }}>
+                  <Txt size={T.s11} weight={800} color={T.t3} style={{ letterSpacing: 1.5 }}>SALDO EM CAIXA</Txt>
+                  <button onClick={() => setSaldoVis(!saldoVis)} style={{ background: "none", border: "none", color: T.t3 }}>{saldoVis ? "👁" : "🙈"}</button>
                 </div>
-                <div style={{ marginBottom:T.sp8 }}>
+                <div style={{ marginBottom: T.sp8 }}>
                   <AnimNum value={saldoVis ? saldo : 0} />
                 </div>
-                <div style={{ display:"flex", alignItems:"center", gap:T.sp8, marginBottom:T.sp20 }}>
-                  <div style={{ width:8, height:8, borderRadius:99, background:saldo>=0?T.grn:T.red }}/>
-                  <Txt size={T.s14} weight={800} color={saldo>=0?T.grn:T.red}>{saldo>=0?"No lucro":"Em prejuízo"}</Txt>
+                <div style={{ display: "flex", alignItems: "center", gap: T.sp8, marginBottom: T.sp20 }}>
+                  <div style={{ width: 8, height: 8, borderRadius: 99, background: saldo >= 0 ? T.grn : T.red }} />
+                  <Txt size={T.s14} weight={800} color={saldo >= 0 ? T.grn : T.red}>{saldo >= 0 ? "No lucro" : "Em prejuízo"}</Txt>
                   <Txt size={T.s14} color={T.t3}>·</Txt>
                   <Txt size={T.s14} color={T.t2}>margem {margem}%</Txt>
                 </div>
+
+                {totPendente > 0 && (
+                  <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: T.r12, padding: T.sp10, marginBottom: T.sp20, border: `1px dashed ${T.lineHi}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontSize: 16 }}>⏳</span>
+                      <Txt size={T.s12} weight={700} color={T.t2}>A RECEBER (SALDOS)</Txt>
+                    </div>
+                    <Txt size={T.s14} weight={900} color={T.t1}>{brl(totPendente)}</Txt>
+                  </div>
+                )}
 
                 <div style={{ marginBottom:T.sp20 }}>
                   <div style={{ display:"flex", justifyContent:"space-between", marginBottom:T.sp8 }}>
@@ -618,66 +958,66 @@ export default function EstudioJR() {
               </Card>
 
               <SecLabel label="Últimos Serviços" right={<button onClick={()=>mudarAba("extrato")} style={{ background:"none", border:"none", color:T.red, fontSize:T.s11, fontWeight:800 }}>VER TUDO →</button>} />
-              {recentes.slice(0,3).map(t => <TransacaoRow key={t.id} t={t} compact />)}
+              {recentes.slice(0, 3).map(t => <TransacaoRow key={t.id} t={t} onCheck={handleCheck} compact />)}
             </div>
           )}
 
           {/* ══════════════ TELA: EXTRATO ══════════════════════ */}
-          {aba==="extrato" && (
-            <div style={{ padding:`0 ${T.sp16}px` }}>
-              <ShieldHeader title="Extrato" subtitle="Movimentações" onMenu={()=>setSidebar(true)} />
+          {aba === "extrato" && (
+            <div style={{ padding: `0 ${T.sp16}px` }}>
+              <ShieldHeader title="Extrato" subtitle="Movimentações" onMenu={() => setSidebar(true)} />
 
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:T.sp20 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: T.sp20 }}>
                 <Txt size={T.s14} weight={800} color={T.t3}>HISTÓRICO FINANCEIRO</Txt>
-                <button onClick={()=>setModalLanc({})} style={{ padding:"10px 20px", borderRadius:99, background:T.red, border:"none", color:"#fff", fontWeight:900, fontSize:T.s12, boxShadow:`0 4px 15px ${T.redBg}` }}>+ LANÇAR</button>
+                <button onClick={() => setModalLanc({})} style={{ padding: "10px 20px", borderRadius: 99, background: T.red, border: "none", color: "#fff", fontWeight: 900, fontSize: T.s12, boxShadow: `0 4px 15px ${T.redBg}` }}>+ LANÇAR</button>
               </div>
 
               {/* Barra de Busca */}
-              <div style={{ background:T.bg2, borderRadius:T.r12, padding:`0 ${T.sp16}px`, marginBottom:T.sp16, border:`1px solid ${T.lineHi}`, display:"flex", alignItems:"center", gap:T.sp12 }}>
-                <span style={{ fontSize:18 }}>🔍</span>
-                <input 
-                  placeholder="Pesquisar serviço ou categoria..." 
-                  value={busca} 
+              <div style={{ background: T.bg2, borderRadius: T.r12, padding: `0 ${T.sp16}px`, marginBottom: T.sp16, border: `1px solid ${T.lineHi}`, display: "flex", alignItems: "center", gap: T.sp12 }}>
+                <span style={{ fontSize: 18 }}>🔍</span>
+                <input
+                  placeholder="Pesquisar serviço ou categoria..."
+                  value={busca}
                   onChange={e => setBusca(e.target.value)}
-                  style={{ background:"none", border:"none", width:"100%", height:44, color:T.t1, outline:"none", fontSize:T.s14 }}
+                  style={{ background: "none", border: "none", width: "100%", height: 44, color: T.t1, outline: "none", fontSize: T.s14 }}
                 />
               </div>
 
               {/* Filtros */}
-              <div style={{ display:"flex", gap:T.sp8, marginBottom:T.sp12 }}>
-                {["mes","tudo"].map(f => (
-                  <button key={f} onClick={()=>setFiltroData(f)} style={{ padding:"8px 16px", borderRadius:T.r12, border:`1px solid ${filtroData===f?T.red:T.lineHi}`, background:filtroData===f?T.redBg:T.bg1, color:filtroData===f?T.red:T.t2, fontSize:T.s12, fontWeight:800 }}>{f==="mes"?"Este Mês":"Tudo"}</button>
+              <div style={{ display: "flex", gap: T.sp8, marginBottom: T.sp12 }}>
+                {["mes", "tudo"].map(f => (
+                  <button key={f} onClick={() => setFiltroData(f)} style={{ padding: "8px 16px", borderRadius: T.r12, border: `1px solid ${filtroData === f ? T.red : T.lineHi}`, background: filtroData === f ? T.redBg : T.bg1, color: filtroData === f ? T.red : T.t2, fontSize: T.s12, fontWeight: 800 }}>{f === "mes" ? "Este Mês" : "Tudo"}</button>
                 ))}
               </div>
 
-              <div style={{ display:"flex", gap:T.sp8, marginBottom:T.sp24 }}>
-                {["todos","receita","despesa"].map(f => (
-                  <button key={f} onClick={()=>setFiltroExt(f)} style={{ padding:"8px 16px", borderRadius:T.r12, border:`1px solid ${filtroExt===f?T.red:T.lineHi}`, background:filtroExt===f?T.redBg:T.bg1, color:filtroExt===f?T.red:T.t2, fontSize:T.s12, fontWeight:800, textTransform:"capitalize" }}>{f==="todos"?"Todos":f==="receita"?"Receitas":"Despesas"}</button>
+              <div style={{ display: "flex", gap: T.sp8, marginBottom: T.sp24 }}>
+                {["todos", "receita", "despesa"].map(f => (
+                  <button key={f} onClick={() => setFiltroExt(f)} style={{ padding: "8px 16px", borderRadius: T.r12, border: `1px solid ${filtroExt === f ? T.red : T.lineHi}`, background: filtroExt === f ? T.redBg : T.bg1, color: filtroExt === f ? T.red : T.t2, fontSize: T.s12, fontWeight: 800, textTransform: "capitalize" }}>{f === "todos" ? "Todos" : f === "receita" ? "Receitas" : "Despesas"}</button>
                 ))}
               </div>
 
-              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:T.sp12, marginBottom:T.sp32 }}>
-                <div style={{ background:T.bg1, borderRadius:T.r20, padding:T.sp16, border:`1px solid ${T.line}` }}>
-                  <Txt size={T.s10} weight={800} color={T.t3} style={{ display:"block", marginBottom:8 }}>ENTRADAS</Txt>
-                  <AnimNum value={recList.reduce((s,t)=>s+t.valor,0)} size={T.s20} weight={900} color={T.grn} />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.sp12, marginBottom: T.sp32 }}>
+                <div style={{ background: T.bg1, borderRadius: T.r20, padding: T.sp16, border: `1px solid ${T.line}` }}>
+                  <Txt size={T.s10} weight={800} color={T.t3} style={{ display: "block", marginBottom: 8 }}>ENTRADAS</Txt>
+                  <AnimNum value={recList.reduce((s, t) => s + (t.status === "recebido" ? t.valor : 0), 0)} size={T.s20} weight={900} color={T.grn} />
                 </div>
-                <div style={{ background:T.bg1, borderRadius:T.r20, padding:T.sp16, border:`1px solid ${T.line}` }}>
-                  <Txt size={T.s10} weight={800} color={T.t3} style={{ display:"block", marginBottom:8 }}>SAÍDAS</Txt>
-                  <AnimNum value={despList.reduce((s,t)=>s+t.valor,0)} size={T.s20} weight={900} color={T.err} />
+                <div style={{ background: T.bg1, borderRadius: T.r20, padding: T.sp16, border: `1px solid ${T.line}` }}>
+                  <Txt size={T.s10} weight={800} color={T.t3} style={{ display: "block", marginBottom: 8 }}>SAÍDAS</Txt>
+                  <AnimNum value={despList.reduce((s, t) => s + t.valor, 0)} size={T.s20} weight={900} color={T.err} />
                 </div>
               </div>
 
               {recList.length > 0 && (
-                <div style={{ marginBottom:T.sp24 }}>
+                <div style={{ marginBottom: T.sp24 }}>
                   <SecLabel label={`Receitas (${recList.length})`} />
-                  {recList.map(t => <TransacaoRow key={t.id} t={t} onEdit={t=>setModalLanc({editData:t})} onDelete={t=>setTransacoes(ts=>ts.filter(x=>x.id!==t.id))} />)}
+                  {recList.map(t => <TransacaoRow key={t.id} t={t} onEdit={t => setModalLanc({ editData: t })} onDelete={t => setTransacoes(ts => ts.filter(x => x.id !== t.id))} onCheck={handleCheck} />)}
                 </div>
               )}
 
               {despList.length > 0 && (
-                <div style={{ marginBottom:T.sp24 }}>
+                <div style={{ marginBottom: T.sp24 }}>
                   <SecLabel label={`Despesas (${despList.length})`} />
-                  {despList.map(t => <TransacaoRow key={t.id} t={t} onEdit={t=>setModalLanc({editData:t})} onDelete={t=>setTransacoes(ts=>ts.filter(x=>x.id!==t.id))} />)}
+                  {despList.map(t => <TransacaoRow key={t.id} t={t} onEdit={t => setModalLanc({ editData: t })} onDelete={t => setTransacoes(ts => ts.filter(x => x.id !== t.id))} onCheck={handleCheck} />)}
                 </div>
               )}
             </div>
@@ -705,47 +1045,58 @@ export default function EstudioJR() {
               </div>
 
               {projetos.filter(p => p.cliente.toLowerCase().includes(busca.toLowerCase()) || p.desc.toLowerCase().includes(busca.toLowerCase())).map(p => {
-                const vinc = transacoes.filter(t=>t.projetoId===p.id);
-                const r = vinc.filter(t=>t.tipo==="receita").reduce((s,t)=>s+t.valor,0);
-                const d = vinc.filter(t=>t.tipo==="despesa").reduce((s,t)=>s+t.valor,0);
+                const vinc = transacoes.filter(t => t.projetoId === p.id);
+                const r = vinc.filter(t => t.tipo === "receita" && t.status === "recebido").reduce((s, t) => s + t.valor, 0);
+                const rPendente = vinc.filter(t => t.tipo === "receita" && t.status === "pendente").reduce((s, t) => s + t.valor, 0);
+                const d = vinc.filter(t => t.tipo === "despesa").reduce((s, t) => s + t.valor, 0);
                 const b = r - d;
-                const statusColor = p.status==="EM EXECUÇÃO"?"#FACC15":p.status==="FINALIZADO"?T.grn:T.t3;
+                const statusColor = p.status === "EM EXECUÇÃO" ? "#FACC15" : p.status === "FINALIZADO" ? T.grn : T.t3;
 
                 return (
-                  <Card key={p.id} pad={T.sp16} style={{ marginBottom:T.sp16 }}>
-                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:T.sp12 }}>
+                  <Card key={p.id} pad={T.sp16} style={{ marginBottom: T.sp16 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: T.sp12 }}>
                       <div>
-                        <div style={{ display:"flex", alignItems:"center", gap:T.sp8 }}>
-                          <Txt size={T.s18} weight={900} style={{ fontFamily:"'Barlow Condensed',sans-serif" }}>{p.cliente.toUpperCase()}</Txt>
-                          <span style={{ fontSize:T.s10, fontWeight:900, color:statusColor, background:statusColor+"15", padding:"2px 8px", borderRadius:T.r8, border:`1px solid ${statusColor}30` }}>{p.status}</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: T.sp8 }}>
+                          <Txt size={T.s18} weight={900} style={{ fontFamily: "'Barlow Condensed',sans-serif" }}>{p.cliente.toUpperCase()}</Txt>
+                          <span style={{ fontSize: T.s10, fontWeight: 900, color: statusColor, background: statusColor + "15", padding: "2px 8px", borderRadius: T.r8, border: `1px solid ${statusColor}30` }}>{p.status}</span>
                         </div>
                         <Txt size={T.s12} color={T.t3}>{p.desc}</Txt>
                       </div>
-                      <div style={{ display:"flex", gap:T.sp8 }}>
-                        <button onClick={()=>setModalProj({editData:p})} style={{ background:T.bg2, border:`1px solid ${T.lineHi}`, width:32, height:32, borderRadius:T.r8 }}>✏️</button>
-                        <button onClick={()=>setProjetos(ps=>ps.filter(x=>x.id!==p.id))} style={{ background:T.bg2, border:`1px solid ${T.lineHi}`, width:32, height:32, borderRadius:T.r8 }}>🗑️</button>
+                      <div style={{ display: "flex", gap: T.sp8 }}>
+                        <button onClick={() => setModalProj({ editData: p })} style={{ background: T.bg2, border: `1px solid ${T.lineHi}`, width: 32, height: 32, borderRadius: T.r8 }}>✏️</button>
+                        <button onClick={() => setProjetos(ps => ps.filter(x => x.id !== p.id))} style={{ background: T.bg2, border: `1px solid ${T.lineHi}`, width: 32, height: 32, borderRadius: T.r8 }}>🗑️</button>
                       </div>
                     </div>
 
-                    <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:T.sp12, marginBottom:T.sp16 }}>
-                      <div style={{ height:120, background:T.bg2, borderRadius:T.r16, border:`1px solid ${T.lineHi}`, overflow:"hidden", position:"relative" }}>
-                        {p.antes ? <img src={p.antes} style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <div style={{ height:"100%", display:"flex", alignItems:"center", justifyContent:"center" }}><Txt size={T.s10} weight={900} color={T.t3}>ANTES</Txt></div>}
-                        <div style={{ position:"absolute", bottom:8, left:8, background:"rgba(0,0,0,0.5)", padding:"2px 6px", borderRadius:4 }}><Txt size={T.s8} weight={900}>ANTES</Txt></div>
+                    <div style={{ display: p.depois ? "grid" : "block", gridTemplateColumns: p.depois ? "1fr 1fr" : "1fr", gap: T.sp12, marginBottom: T.sp16 }}>
+                      <div style={{ height: p.depois ? 120 : 180, background: T.bg2, borderRadius: T.r16, border: `1px solid ${T.lineHi}`, overflow: "hidden", position: "relative" }}>
+                        {p.antes ? <img src={p.antes} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}><Txt size={T.s10} weight={900} color={T.t3}>ANTES</Txt></div>}
+                        <div style={{ position: "absolute", bottom: 8, left: 8, background: "rgba(0,0,0,0.5)", padding: "2px 6px", borderRadius: 4 }}><Txt size={T.s8} weight={900}>ANTES</Txt></div>
+                        {!p.depois && (
+                          <div style={{ position: "absolute", top: 12, right: 12, background: T.red, padding: "4px 10px", borderRadius: T.r8, boxShadow: `0 4px 10px rgba(255,0,0,0.3)` }}>
+                            <Txt size={T.s10} weight={900}>EM ANDAMENTO</Txt>
+                          </div>
+                        )}
                       </div>
-                      <div style={{ height:120, background:T.bg2, borderRadius:T.r16, border:`1px solid ${T.lineHi}`, overflow:"hidden", position:"relative" }}>
-                        {p.depois ? <img src={p.depois} style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <div style={{ height:"100%", display:"flex", alignItems:"center", justifyContent:"center" }}><Txt size={T.s10} weight={900} color={T.t3}>DEPOIS</Txt></div>}
-                        <div style={{ position:"absolute", bottom:8, right:8, background:T.red, padding:"2px 6px", borderRadius:4 }}><Txt size={T.s8} weight={900}>DEPOIS</Txt></div>
-                      </div>
+                      {p.depois && (
+                        <div style={{ height: 120, background: T.bg2, borderRadius: T.r16, border: `1px solid ${T.lineHi}`, overflow: "hidden", position: "relative" }}>
+                          <img src={p.depois} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                          <div style={{ position: "absolute", bottom: 8, right: 8, background: T.red, padding: "2px 6px", borderRadius: 4 }}><Txt size={T.s8} weight={900}>DEPOIS</Txt></div>
+                        </div>
+                      )}
                     </div>
 
-                    <div style={{ background:T.bg2, borderRadius:T.r16, padding:T.sp12, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                    <div style={{ background: T.bg2, borderRadius: T.r16, padding: T.sp12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div>
-                        <Txt size={T.s10} weight={800} color={T.t3} style={{ display:"block", marginBottom:4 }}>BALANÇO DO CARRO</Txt>
-                        <AnimNum value={b} size={T.s20} weight={900} color={b>=0?T.grn:T.red} />
+                        <Txt size={T.s10} weight={800} color={T.t3} style={{ display: "block", marginBottom: 4 }}>LUCRO REAL EM MÃOS</Txt>
+                        <AnimNum value={b} size={T.s20} weight={900} color={b >= 0 ? T.grn : T.red} />
+                        {rPendente > 0 && (
+                          <Txt size={T.s10} weight={800} color={T.red} style={{ display: "block", marginTop: 4 }}>+ {brl(rPendente)} A RECEBER</Txt>
+                        )}
                       </div>
-                      <div style={{ textAlign:"right" }}>
-                        <Txt size={T.s12} color={T.t2} style={{ display:"block" }}>Receita: {brl(r)}</Txt>
-                        <Txt size={T.s12} color={T.t2} style={{ display:"block" }}>Despesa: {brl(d)}</Txt>
+                      <div style={{ textAlign: "right" }}>
+                        <Txt size={T.s12} color={T.t2} style={{ display: "block" }}>Rec. Entrou: {brl(r)}</Txt>
+                        <Txt size={T.s12} color={T.t2} style={{ display: "block" }}>Desp. Paga: {brl(d)}</Txt>
                       </div>
                     </div>
                   </Card>
@@ -911,31 +1262,70 @@ export default function EstudioJR() {
               </Card>
             </div>
           )}
+          {/* ══════════════ TELA: IA ASSISTENTE ═══════════════ */}
+          {aba === "ia" && (
+            <div style={{ padding: `0 ${T.sp16}px`, height: "100%", display: "flex", flexDirection: "column" }}>
+              <ShieldHeader title="Assistente IA" subtitle="Inteligência de Gestão" onMenu={() => setSidebar(true)} />
+
+              <div style={{ flex: 1, overflowY: "auto", background: T.bg1, borderRadius: T.r24, border: `1px solid ${T.line}`, padding: T.sp16, marginBottom: T.sp16, display: "flex", flexDirection: "column", gap: T.sp16, boxShadow: "inset 0 0 20px rgba(0,0,0,0.4)" }}>
+                {mensagensIA.map((m, i) => (
+                  <div key={i} style={{ alignSelf: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", display: "flex", flexDirection: "column", alignItems: m.role === "user" ? "flex-end" : "flex-start" }}>
+                    <div style={{ padding: "4px 10px", marginBottom: 4 }}><Txt size={8} weight={800} color={T.t3} style={{ letterSpacing: 1 }}>{m.role === "user" ? "VOCÊ" : "ASSISTENTE JR"}</Txt></div>
+                    <div style={{ background: m.role === "user" ? T.red : T.bg2, padding: "14px 18px", borderRadius: m.role === "user" ? "20px 20px 4px 20px" : "20px 20px 20px 4px", border: m.role === "bot" ? `1px solid ${T.lineHi}` : "none", boxShadow: m.role === "user" ? `0 4px 15px ${T.redBg}` : "none", whiteSpace: "pre-wrap" }}>
+                      <Txt size={T.s14} weight={m.role === "bot" ? 500 : 700} color={T.t1}>{m.text}</Txt>
+                    </div>
+                  </div>
+                ))}
+                <div ref={chatEndRef} />
+              </div>
+
+              <div style={{ background: T.bg2, borderRadius: T.r20, padding: T.sp8, display: "flex", alignItems: "center", gap: T.sp8, border: `2px solid ${T.lineHi}`, marginBottom: T.sp12, boxShadow: "0 4px 20px rgba(0,0,0,0.3)" }}>
+                <input
+                  placeholder="Pergunte algo..."
+                  value={perguntaIA}
+                  onChange={e => setPerguntaIA(e.target.value)}
+                  onKeyPress={e => e.key === "Enter" && processarIA()}
+                  style={{ background: "none", border: "none", flex: 1, height: 48, color: T.t1, padding: "0 16px", outline: "none", fontSize: T.s14 }}
+                />
+                <button onClick={processarIA} style={{ background: T.red, border: "none", width: 48, height: 48, borderRadius: T.r16, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", transition: "0.2s" }}>
+                  <svg width="22" height="22" fill="none" stroke="#fff" strokeWidth="3" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* FAB Principal */}
         <button onClick={()=>setModalLanc({})} style={{ position:"absolute", bottom:100, right:20, width:64, height:64, borderRadius:24, background:T.red, border:"none", color:"#fff", fontSize:32, fontWeight:900, boxShadow:`0 12px 32px ${T.redBg}`, zIndex:1000 }}>+</button>
 
         {/* Bottom Nav com Ícones Novos (Outline Vermelho) */}
-        <div style={{ position:"absolute", bottom:0, left:0, right:0, background:T.bg0, borderTop:`1px solid ${T.lineHi}`, display:"flex", paddingBottom:24, paddingTop:12, zIndex:1100 }}>
+        <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: T.bg0, borderTop: `1px solid ${T.lineHi}`, display: "flex", paddingBottom: 24, paddingTop: 12, zIndex: 1100 }}>
           {[
-            { id:"inicio", label:"INÍCIO", 
-              Icon: ({ active }) => <svg width="22" height="22" fill="none" stroke={active?T.red:T.t3} strokeWidth={2} viewBox="0 0 24 24"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z"/><path d="M9 21v-8h6v8"/></svg> 
+            {
+              id: "inicio", label: "INÍCIO",
+              Icon: ({ active }) => <svg width="20" height="20" fill="none" stroke={active ? T.red : T.t3} strokeWidth={2} viewBox="0 0 24 24"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z" /><path d="M9 21v-8h6v8" /></svg>
             },
-            { id:"extrato", label:"EXTRATO", 
-              Icon: ({ active }) => <svg width="22" height="22" fill="none" stroke={active?T.red:T.t3} strokeWidth={2} viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+            {
+              id: "extrato", label: "EXTRATO",
+              Icon: ({ active }) => <svg width="20" height="20" fill="none" stroke={active ? T.red : T.t3} strokeWidth={2} viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
             },
-            { id:"galeria", label:"GALERIA", 
-              Icon: ({ active }) => <svg width="22" height="22" fill="none" stroke={active?T.red:T.t3} strokeWidth={2} viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            {
+              id: "galeria", label: "GALERIA",
+              Icon: ({ active }) => <svg width="20" height="20" fill="none" stroke={active ? T.red : T.t3} strokeWidth={2} viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" /><circle cx="12" cy="13" r="4" /></svg>
             },
-            { id:"relatorio", label:"RELATÓRIO", 
-              Icon: ({ active }) => <svg width="22" height="22" fill="none" stroke={active?T.red:T.t3} strokeWidth={2} viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+            {
+              id: "ia", label: "IA",
+              Icon: ({ active }) => <svg width="20" height="20" fill="none" stroke={active ? T.red : T.t3} strokeWidth={2} viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zM12 16v-4M12 8h.01" /><path d="M2 12h20M12 2v20" strokeOpacity="0.3" /></svg>
+            },
+            {
+              id: "relatorio", label: "RELATÓRIO",
+              Icon: ({ active }) => <svg width="20" height="20" fill="none" stroke={active ? T.red : T.t3} strokeWidth={2} viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6" /></svg>
             }
           ].map(tab => (
-            <button key={tab.id} onClick={()=>mudarAba(tab.id)} style={{ flex:1, background:"none", border:"none", display:"flex", flexDirection:"column", alignItems:"center", gap:4, cursor:"pointer" }}>
-              <tab.Icon active={aba===tab.id}/>
-              <Txt size={T.s10} weight={aba===tab.id?900:600} color={aba===tab.id?T.red:T.t3} style={{ letterSpacing:1, fontFamily:"'Barlow Condensed',sans-serif" }}>{tab.label}</Txt>
-              {aba===tab.id && <div style={{ position:"absolute", bottom:0, width:28, height:2.5, background:T.red, borderRadius:"2px 2px 0 0" }}/>}
+            <button key={tab.id} onClick={() => mudarAba(tab.id)} style={{ flex: 1, background: "none", border: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, cursor: "pointer", position: "relative" }}>
+              <tab.Icon active={aba === tab.id} />
+              <Txt size={9} weight={aba === tab.id ? 900 : 600} color={aba === tab.id ? T.red : T.t3} style={{ letterSpacing: 0.5, fontFamily: "'Barlow Condensed',sans-serif" }}>{tab.label}</Txt>
+              {aba === tab.id && <div style={{ position: "absolute", bottom: -12, width: 24, height: 2.5, background: T.red, borderRadius: "2px 2px 0 0" }} />}
             </button>
           ))}
         </div>
