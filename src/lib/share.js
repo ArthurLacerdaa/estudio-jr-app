@@ -35,7 +35,7 @@ export async function compartilharArquivo(nome, blob, titulo) {
 }
 
 export function abrirWhatsApp(fone, texto = "") {
-  let d = String(fone || "").replace(/\D/g, "");
+  let d = String(fone || "").replace(/\D/g, "").replace(/^0+/, ""); // "011 9…" → "11 9…"
   if (d.length <= 11) d = "55" + d;
   window.open(`https://wa.me/${d}${texto ? "?text=" + encodeURIComponent(texto) : ""}`, "_blank");
 }

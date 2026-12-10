@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { X, Camera, Car } from "lucide-react";
+import { useEffect } from "react";
+import { X } from "lucide-react";
 import { nomeStatus } from "../lib/store";
 
 export function Folha({ titulo, onFechar, children }) {
@@ -10,7 +10,7 @@ export function Folha({ titulo, onFechar, children }) {
     return () => { removeEventListener("keydown", esc); document.body.style.overflow = ""; };
   }, [onFechar]);
   return (
-    <div className="fundo" onClick={onFechar}>
+    <div className="fundo">
       <div className="folha" role="dialog" aria-modal="true" aria-label={titulo} onClick={e => e.stopPropagation()}>
         <div className="alca" />
         <div className="folha-topo">
@@ -49,7 +49,10 @@ export function Opcoes({ valor, opcoes, onMudar, multi = false }) {
 export const lerValor = s => {
   const t = String(s ?? "").trim();
   if (!t) return 0;
-  const n = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
+  let n;
+  if (t.includes(",")) n = t.replace(/\./g, "").replace(",", ".");          // 1.250,50
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) n = t.replace(/\./g, "");        // 1.250 ou 12.500 (milhar)
+  else n = t;                                                                  // 1250 ou 1250.5
   return Math.round((parseFloat(n) || 0) * 100) / 100;
 };
 export const mostrarValor = v => (v ? String(v).replace(".", ",") : "");
@@ -65,47 +68,7 @@ export function CampoValor({ valor, onMudar, autoFocus, cor }) {
   );
 }
 
-const comprimir = (arquivo, max = 1200) => new Promise((ok, erro) => {
-  const leitor = new FileReader();
-  leitor.onerror = erro;
-  leitor.onload = () => {
-    const img = new Image();
-    img.onerror = erro;
-    img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      ok(c.toDataURL("image/jpeg", 0.72));
-    };
-    img.src = leitor.result;
-  };
-  leitor.readAsDataURL(arquivo);
-});
-
-export function CampoFoto({ rotulo, valor, onMudar }) {
-  const [carregando, setCarregando] = useState(false);
-  return (
-    <label className="foto-campo">
-      {valor ? <img src={valor} alt={rotulo} /> : (
-        <span className="vazio"><Camera size={24} />{carregando ? "Carregando…" : rotulo}</span>
-      )}
-      {valor && <button type="button" className="tirar" aria-label={"Remover " + rotulo} onClick={e => { e.preventDefault(); onMudar(null); }}><X size={16} /></button>}
-      <input type="file" accept="image/*" hidden onChange={async e => {
-        const f = e.target.files?.[0];
-        e.target.value = "";
-        if (!f) return;
-        setCarregando(true);
-        try { onMudar(await comprimir(f)); } finally { setCarregando(false); }
-      }} />
-    </label>
-  );
-}
-
 export const Etiqueta = ({ status }) => <span className={"tag " + status}>{nomeStatus(status)}</span>;
-
-export const FotoOrdem = ({ ordem, size = 26 }) =>
-  ordem.depois || ordem.antes ? <img src={ordem.depois || ordem.antes} alt="" loading="lazy" /> : <Car size={size} strokeWidth={1.6} />;
 
 export const Vazio = ({ icone: Icone, titulo, texto }) => (
   <div className="vazio-tela">

@@ -30,7 +30,7 @@ export function aReceber(dados) {
     const r = resumoOrdem(o, dados.lancamentos);
     if (r.aReceber <= 0) continue;
     const pend = r.ligados.filter(l => l.tipo === "receita" && l.status === "pendente");
-    const vencimento = pend.map(l => l.data).sort()[0] || (o.status === "entregue" ? o.entrega || hj : null);
+    const vencimento = pend.map(l => l.data).sort()[0] || (o.status === "entregue" ? o.entregueEm || hj : null);
     itens.push({ ordem: o, valor: r.aReceber, vencimento, atrasado: !!vencimento && vencimento < hj });
   }
   for (const l of dados.lancamentos) {
@@ -91,7 +91,7 @@ export function resumosDoMes(dados, mes) {
   const rec = porCategoria(atual.lancamentos, "receita");
   if (rec[0]) frases.push({ tom: "bom", texto: `${rec[0].nome} foi o serviço que mais trouxe dinheiro: ${brl(rec[0].valor)}.` });
 
-  const entregues = dados.ordens.filter(o => o.status === "entregue" && mesDe(o.entrega || o.entrada) === mes);
+  const entregues = dados.ordens.filter(o => o.status === "entregue" && mesDe(o.entregueEm || o.entrega || o.entrada) === mes);
   if (entregues.length) {
     const lucros = entregues.map(o => ({ o, r: resumoOrdem(o, dados.lancamentos) }));
     const ticket = soma(lucros, x => x.r.cobrado) / entregues.length;

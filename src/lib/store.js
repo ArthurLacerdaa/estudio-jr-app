@@ -78,7 +78,9 @@ export function migrarV4({ transacoes = [], projetos = [], meta }) {
       status: STATUS_ANTIGO[p.status] || "andamento",
       entrada: datas[0] || hoje(),
       entrega: null,
-      antes: p.antes || null,
+      entregueEm: STATUS_ANTIGO[p.status] === "entregue" ? (datas.at(-1) || hoje()) : null,
+      fotos: [],
+      antes: p.antes || null,   // vão para o IndexedDB em migrarFotos (lib/fotos.js)
       depois: p.depois || null,
     };
   });
@@ -92,7 +94,11 @@ export function normalizar(d) {
   return {
     ...base, ...d,
     oficina: { ...base.oficina, ...(d.oficina || {}) },
-    ordens: (d.ordens || []).map(o => ({ servicos: [], valor: null, antes: null, depois: null, ...o })),
+    ordens: (d.ordens || []).map(o => ({
+      servicos: [], valor: null, fotos: [], ...o,
+      // "entrega" é a previsão; "entregueEm" é o dia em que o carro saiu de verdade
+      entregueEm: o.entregueEm ?? (o.status === "entregue" ? o.entrega || o.entrada || null : null),
+    })),
     lancamentos: (d.lancamentos || []).map(normalizarLanc),
   };
 }
@@ -127,7 +133,7 @@ export function useDados(onErroSalvar) {
   const [dados, setDados] = useState(carregar);
   const primeira = useRef(true);
   useEffect(() => {
-    if (primeira.current) { primeira.current = false; salvar(dados); return; }
+    if (primeira.current) { primeira.current = false; if (!salvar(dados)) onErroSalvar?.(); return; }
     if (!salvar(dados)) onErroSalvar?.();
   }, [dados]);
   return [dados, setDados];

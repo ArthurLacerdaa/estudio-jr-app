@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Car, Download, Upload, Trash2 } from "lucide-react";
-import { Folha, Campo, Opcoes, CampoValor, CampoFoto, lerValor, mostrarValor } from "./ui";
+import { Folha, Campo, Opcoes, CampoValor, lerValor, mostrarValor } from "./ui";
+import { CampoFotos } from "./fotos";
+import { apagarFotos } from "../lib/fotos";
 import { CAT_SERV, CAT_DESP, STATUS, novoId } from "../lib/store";
 import { hoje, brl, fmtDataLonga } from "../lib/format";
 
@@ -30,7 +32,11 @@ export function FolhaLancamento({ inicial, ordens, onSalvar, onExcluir, onFechar
     tipo: "receita", status: "recebido", data: hoje(), desc: "", ordemId: null, cats: null,
     ...inicial, valor: mostrarValor(inicial?.valor),
   }));
-  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const set = (k, v) => setF(x => ({
+    ...x, [k]: v,
+    // marcou "Já recebi" num pagamento com data futura: o dinheiro entrou hoje
+    ...(k === "status" && v === "recebido" && x.data > hoje() ? { data: hoje() } : {}),
+  }));
   const rec = f.tipo === "receita";
   const ordem = ordens.find(o => o.id === f.ordemId);
   const cats = f.cats || (rec ? (ordem?.servicos?.length ? ordem.servicos : ["Pintura"]) : ["Materiais"]);
@@ -38,7 +44,7 @@ export function FolhaLancamento({ inicial, ordens, onSalvar, onExcluir, onFechar
 
   const salvar = () => {
     onSalvar({
-      id: f.id || novoId(), tipo: f.tipo, valor, data: f.data, ordemId: f.ordemId || null, cats,
+      id: f.id || novoId(), tipo: f.tipo, valor, data: f.data || hoje(), ordemId: f.ordemId || null, cats,
       status: rec ? f.status : "pago",
       desc: f.desc.trim() || (rec ? (ordem ? `Pagamento · ${ordem.carro}` : "Receita") : cats[0]),
     });
@@ -89,15 +95,21 @@ export function FolhaOrdem({ inicial, onSalvar, onFechar }) {
   const editando = !!inicial?.id;
   const [f, setF] = useState(() => ({
     carro: "", cliente: "", fone: "", descricao: "", servicos: ["Pintura"], status: "aguardando",
-    entrada: hoje(), entrega: "", antes: null, depois: null,
+    entrada: hoje(), entrega: "", fotos: [],
     ...inicial, valor: mostrarValor(inicial?.valor),
   }));
   const [pagamento, setPagamento] = useState("entrega");
+  const originais = useRef(new Set((inicial?.fotos || []).map(x => x.id)));
+  // fechar sem salvar: apaga as fotos novas; salvar: apaga as que foram tiradas
+  const cancelar = () => { apagarFotos(f.fotos.filter(x => x.id && !originais.current.has(x.id)).map(x => x.id)).catch(() => {}); onFechar(); };
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const valor = lerValor(f.valor);
 
   const salvar = () => {
-    const ordem = { ...f, id: f.id || novoId(), carro: f.carro.trim(), cliente: f.cliente.trim(), valor: valor || null, entrega: f.entrega || null };
+    const ficam = new Set(f.fotos.map(x => x.id));
+    apagarFotos([...originais.current].filter(id => id && !ficam.has(id))).catch(() => {});
+    const ordem = { ...f, id: f.id || novoId(), carro: f.carro.trim(), cliente: f.cliente.trim(), valor: valor || null, entrega: f.entrega || null,
+      entregueEm: f.status === "entregue" ? (f.entregueEm || hoje()) : null };
     const novos = [];
     if (!editando && valor && pagamento !== "entrega") {
       const v = pagamento === "sinal" ? Math.round(valor * 50) / 100 : valor;
@@ -108,11 +120,7 @@ export function FolhaOrdem({ inicial, onSalvar, onFechar }) {
   };
 
   return (
-    <Folha titulo={editando ? "Editar serviço" : "Novo serviço"} onFechar={onFechar}>
-      <div className="duas campo">
-        <CampoFoto rotulo="Foto antes" valor={f.antes} onMudar={v => set("antes", v)} />
-        <CampoFoto rotulo="Foto depois" valor={f.depois} onMudar={v => set("depois", v)} />
-      </div>
+    <Folha titulo={editando ? "Editar serviço" : "Novo serviço"} onFechar={cancelar}>
       <Campo rotulo="Carro">
         <input className="entrada" value={f.carro} onChange={e => set("carro", e.target.value)} placeholder="Ex.: Civic prata 2019" autoFocus={!editando} />
       </Campo>
@@ -145,6 +153,7 @@ export function FolhaOrdem({ inicial, onSalvar, onFechar }) {
         <Campo rotulo="Previsão de entrega"><input className="entrada" type="date" value={f.entrega || ""} onChange={e => set("entrega", e.target.value)} /></Campo>
       </div>
       {editando && <Campo rotulo="Situação"><Opcoes valor={f.status} opcoes={STATUS} onMudar={v => set("status", v)} /></Campo>}
+      <Campo rotulo="Fotos"><CampoFotos fotos={f.fotos} onMudar={v => set("fotos", v)} /></Campo>
 
       <button className="btn prim" disabled={!f.carro.trim()} onClick={salvar}>{editando ? "Salvar" : "Criar serviço"}</button>
     </Folha>
