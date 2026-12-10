@@ -16,7 +16,7 @@ export function LinhaLanc({ l, ordem, onClick, onReceber }) {
         <small>{[ordem?.carro, l.cats.join(", "), pend ? `${atrasado ? "venceu" : "vence"} ${fmtData(l.data)}` : null].filter(Boolean).join(" · ")}</small>
       </span>
       <span className="dir">
-        <span className={"num " + (pend ? (atrasado ? "vermelho" : "ambar") : rec ? "verde" : "")}>{rec ? "+" : "−"}{brl(l.valor).replace("R$ ", "")}</span>
+        <span className={"num " + (pend ? (atrasado ? "vermelho" : "ambar") : rec ? "verde" : "")}>{rec ? "+" : "−"}{brl(l.valor).replace(/^R\$\s/, "")}</span>
         {pend && onReceber && <span className="receber-btn" role="button" onClick={e => { e.stopPropagation(); onReceber(l); }}>Recebi</span>}
       </span>
     </button>
@@ -92,7 +92,7 @@ export default function Caixa({ dados, filtroInicial = "todos", abrirOrdem, edit
               <button key={i.ordem.id} className="lanc" onClick={() => abrirOrdem(i.ordem.id)}>
                 <span className="ic p"><Clock size={19} /></span>
                 <span className="info"><b>{i.ordem.carro}</b><small>{i.ordem.cliente || "Sem cliente"}{i.ordem.status === "entregue" ? " · já entregue" : ""}</small></span>
-                <span className={"num " + (i.atrasado ? "vermelho" : "ambar")}>{brl(i.valor).replace("R$ ", "")}</span>
+                <span className={"num " + (i.atrasado ? "vermelho" : "ambar")}>{brl(i.valor).replace(/^R\$\s/, "")}</span>
               </button>
             ))}
           </div>

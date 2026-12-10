@@ -1,5 +1,5 @@
 export const brl = v =>
-  Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/ /g, " ");
+  Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\s/g, "\u00a0"); // "R$" e o número nunca se separam na quebra de linha
 
 export const brlCurto = v => {
   const n = Number(v || 0);
