@@ -396,16 +396,71 @@ function ModalLancamento({ editData, projetos, onSave, onClose }) {
    MODAL PROJETO (NOVO/EDITAR)
 ═══════════════════════════════════════════════════════════════ */
 function ModalProjeto({ editData, onSave, onClose }) {
-  const [form, setForm] = useState(editData || { cliente:"", status:"PENDENTE", desc:"", fone:"", antes:null, depois:null });
-  const set = (k, v) => setForm(f => ({ ...f, [k]:v }));
+  const [form, setForm] = useState(() => {
+    const def = { cliente: "", status: "PENDENTE", desc: "", fone: "", antes: null, depois: null };
+    // Garante que o editData seja mesclado corretamente com o padrão
+    if (editData && typeof editData === 'object') {
+      return { ...def, ...editData };
+    }
+    return def;
+  });
+
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const compressImage = (base64Str, maxWidth = 1200, maxHeight = 1200) => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.src = base64Str;
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > maxWidth) {
+            height *= maxWidth / width;
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width *= maxHeight / height;
+            height = maxHeight;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.7)); // JPEG com 70% de qualidade
+      };
+    });
+  };
 
   const handleFoto = (campo, e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => set(campo, reader.result);
-      reader.readAsDataURL(file);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      if (ev.target?.result) {
+        // Removemos o limite de 2MB e aplicamos a compressão
+        const optimized = await compressImage(ev.target.result);
+        set(campo, optimized);
+      }
+    };
+    reader.onerror = () => {
+      console.error("Erro ao ler arquivo de imagem");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSalvar = () => {
+    if (!form.cliente.trim()) {
+      alert("Por favor, informe o nome do veículo/projeto.");
+      return;
     }
+    onSave(form);
   };
 
   return (
@@ -452,7 +507,7 @@ function ModalProjeto({ editData, onSave, onClose }) {
           </div>
         </div>
 
-        <button onClick={()=>onSave(form)} style={{ width:"100%", padding:T.sp16, borderRadius:T.r16, border:"none", background:T.red, color:"#fff", fontSize:T.s16, fontWeight:900, cursor:"pointer", boxShadow:`0 8px 24px ${T.redBg}` }}>SALVAR PROJETO</button>
+        <button onClick={handleSalvar} style={{ width: "100%", padding: T.sp16, borderRadius: T.r16, border: "none", background: T.red, color: "#fff", fontSize: T.s16, fontWeight: 900, cursor: "pointer", boxShadow: `0 8px 24px ${T.redBg}` }}>SALVAR PROJETO</button>
       </div>
     </div>
   );
