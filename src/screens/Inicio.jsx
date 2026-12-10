@@ -3,7 +3,8 @@ import { Eye, EyeOff, Settings, ChevronRight, ShieldCheck, Wrench } from "lucide
 import logo from "../assets/logo.png";
 import { aReceber, doMes } from "../lib/calc";
 import { brl, mesAtual, nomeMes, fmtData, pct, hoje, somarDias } from "../lib/format";
-import { Etiqueta, FotoOrdem } from "../components/ui";
+import { Etiqueta } from "../components/ui";
+import { CapaOrdem } from "../components/fotos";
 
 const saudacao = () => {
   const h = new Date().getHours();
@@ -77,7 +78,7 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
         <div className="carrossel">
           {naOficina.map(o => (
             <button key={o.id} className="mini-ordem" onClick={() => abrirOrdem(o.id)}>
-              <div className="foto"><FotoOrdem ordem={o} /></div>
+              <div className="foto"><CapaOrdem ordem={o} /></div>
               <div className="txt"><b>{o.carro}</b><Etiqueta status={o.status} /></div>
             </button>
           ))}

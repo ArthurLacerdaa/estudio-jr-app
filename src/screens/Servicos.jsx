@@ -1,15 +1,18 @@
 import { useState } from "react";
-import { Search, Car } from "lucide-react";
+import { Search, Car, List, LayoutGrid } from "lucide-react";
 import { STATUS } from "../lib/store";
 import { resumoOrdem } from "../lib/calc";
 import { brl } from "../lib/format";
-import { Etiqueta, FotoOrdem, Vazio } from "../components/ui";
+import { Etiqueta, Vazio } from "../components/ui";
+import { CapaOrdem } from "../components/fotos";
 
 const sem = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export default function Servicos({ dados, abrirOrdem }) {
   const [filtro, setFiltro] = useState("abertos");
   const [busca, setBusca] = useState("");
+  const [modo, setModo] = useState(() => localStorage.getItem("jr_modo_servicos") || "lista");
+  const trocarModo = m => { setModo(m); localStorage.setItem("jr_modo_servicos", m); };
   const conta = id => dados.ordens.filter(o => (id === "abertos" ? o.status !== "entregue" : id === "todos" || o.status === id)).length;
   const filtros = [{ id: "abertos", nome: "Na oficina" }, ...STATUS, { id: "todos", nome: "Todos" }];
 
@@ -20,9 +23,15 @@ export default function Servicos({ dados, abrirOrdem }) {
 
   return (
     <div className="tela">
-      <header className="topo"><h1>Serviços<span className="sub">{dados.ordens.length} carros registrados</span></h1></header>
+      <header className="topo">
+        <h1>Serviços<span className="sub">{dados.ordens.length} carros registrados</span></h1>
+        <div className="alternar" role="group" aria-label="Modo de exibição">
+          <button className={modo === "lista" ? "on" : ""} onClick={() => trocarModo("lista")} aria-label="Lista" aria-pressed={modo === "lista"}><List size={19} /></button>
+          <button className={modo === "galeria" ? "on" : ""} onClick={() => trocarModo("galeria")} aria-label="Galeria de fotos" aria-pressed={modo === "galeria"}><LayoutGrid size={19} /></button>
+        </div>
+      </header>
       <div className="busca"><Search size={18} /><input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar carro ou cliente" /></div>
-      <div className="chips">
+      <div className="chips quebra">
         {filtros.map(f => (
           <button key={f.id} className={"chip" + (filtro === f.id ? " on" : "")} onClick={() => setFiltro(f.id)}>
             {f.nome}<span className="n">{conta(f.id)}</span>
@@ -31,11 +40,22 @@ export default function Servicos({ dados, abrirOrdem }) {
       </div>
 
       {lista.length === 0 && <Vazio icone={Car} titulo="Nenhum serviço aqui" texto={busca ? "Tente buscar de outro jeito." : "Toque no + para registrar um carro."} />}
-      {lista.map(o => {
+      {modo === "galeria" && lista.length > 0 && (
+        <div className="galeria-grade">
+          {lista.map(o => (
+            <button key={o.id} className="galeria-item" onClick={() => abrirOrdem(o.id)}>
+              <div className="foto"><CapaOrdem ordem={o} size={30} />{(o.fotos?.length || 0) > 1 && <span className="qtd">{o.fotos.length} fotos</span>}</div>
+              <b>{o.carro}</b>
+              <Etiqueta status={o.status} />
+            </button>
+          ))}
+        </div>
+      )}
+      {modo === "lista" && lista.map(o => {
         const r = resumoOrdem(o, dados.lancamentos);
         return (
           <button key={o.id} className="ordem" onClick={() => abrirOrdem(o.id)}>
-            <div className="foto"><FotoOrdem ordem={o} /></div>
+            <div className="foto"><CapaOrdem ordem={o} /></div>
             <div className="info">
               <div className="carro">{o.carro}</div>
               <div className="cli">{[o.cliente, o.servicos?.join(", ")].filter(Boolean).join(" · ") || "Sem detalhes"}</div>

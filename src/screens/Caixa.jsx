@@ -9,6 +9,7 @@ export function LinhaLanc({ l, ordem, onClick, onReceber }) {
   const atrasado = pend && l.data < hoje();
   const Icone = pend ? Clock : rec ? ArrowDownLeft : ArrowUpRight;
   return (
+    <div className="lanc-linha">
     <button className="lanc" onClick={onClick}>
       <span className={"ic " + (pend ? "p" : rec ? "r" : "d")}><Icone size={19} /></span>
       <span className="info">
@@ -17,9 +18,10 @@ export function LinhaLanc({ l, ordem, onClick, onReceber }) {
       </span>
       <span className="dir">
         <span className={"num " + (pend ? (atrasado ? "vermelho" : "ambar") : rec ? "verde" : "")}>{rec ? "+" : "−"}{brl(l.valor).replace(/^R\$\s/, "")}</span>
-        {pend && onReceber && <span className="receber-btn" role="button" onClick={e => { e.stopPropagation(); onReceber(l); }}>Recebi</span>}
       </span>
     </button>
+    {pend && onReceber && <button className="receber-btn" onClick={() => onReceber(l)} aria-label={`Marcar ${l.desc} como recebido`}>Recebi</button>}
+    </div>
   );
 }
 

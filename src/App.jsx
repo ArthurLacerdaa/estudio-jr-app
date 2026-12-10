@@ -3,6 +3,10 @@ import { House, Wrench, Wallet, ChartColumn, Plus, CircleCheck, TriangleAlert } 
 import { useDados, normalizar } from "./lib/store";
 import { hoje } from "./lib/format";
 import { compartilharArquivo } from "./lib/share";
+import { tratarVoltar } from "./lib/voltar";
+import { App as AppNativo } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { migrarFotos, exportarFotos, importarFotos, apagarFotos } from "./lib/fotos";
 import { dadosDemo } from "./lib/demo";
 import { FolhaNovo, FolhaLancamento, FolhaOrdem, FolhaAjustes } from "./components/folhas";
 import Inicio from "./screens/Inicio";
@@ -20,9 +24,10 @@ const ABAS = [
 
 export default function App() {
   const [toast, setToast] = useState(null);
-  const avisar = useCallback((msg, erro = false) => {
-    setToast({ msg, erro, k: Date.now() });
-    setTimeout(() => setToast(t => (t && Date.now() - t.k >= 2900 ? null : t)), 3000);
+  const avisar = useCallback((msg, erro = false, acao = null) => {
+    const ms = acao ? 5000 : 3000;
+    setToast({ msg, erro, acao, k: Date.now() });
+    setTimeout(() => setToast(t => (t && Date.now() - t.k >= ms - 100 ? null : t)), ms);
   }, []);
   const [dados, setDados] = useDados(() => avisar("Memória cheia: não foi possível salvar. Remova algumas fotos.", true));
 
@@ -33,20 +38,30 @@ export default function App() {
 
   // Botão "voltar" do Android fecha a folha aberta ou o serviço aberto
   const estado = useRef({});
-  estado.current = { folha, ordemId };
+  estado.current = { folha, ordemId, aba };
   const depois = useRef(null); // o que fazer quando a folha terminar de fechar
   useEffect(() => {
     const voltar = () => {
+      if (tratarVoltar()) return;
       if (estado.current.folha) setFolha(null);
       else if (estado.current.ordemId) setOrdemId(null);
       const f = depois.current; depois.current = null; f?.();
     };
     addEventListener("popstate", voltar);
-    return () => removeEventListener("popstate", voltar);
+    // No app Android, o botão físico de voltar: volta o histórico; na tela inicial, sai do app
+    let ouvinte;
+    if (Capacitor.isNativePlatform()) {
+      AppNativo.addListener("backButton", () => {
+        if (history.state?.jr || estado.current.folha || estado.current.ordemId) history.back();
+        else if (estado.current.aba !== "inicio") { setAba("inicio"); scrollTo(0, 0); }
+        else AppNativo.exitApp();
+      }).then(h => { ouvinte = h; });
+    }
+    return () => { removeEventListener("popstate", voltar); ouvinte?.remove(); };
   }, []);
-  const abrirFolha = (tipo, inicial) => { if (!folha) history.pushState({ f: 1 }, ""); setFolha({ tipo, inicial }); };
+  const abrirFolha = (tipo, inicial) => { if (!folha) history.pushState({ jr: "f" }, ""); setFolha({ tipo, inicial }); };
   const fecharFolha = () => history.back();
-  const abrirOrdem = id => { history.pushState({ o: 1 }, ""); setOrdemId(id); scrollTo(0, 0); };
+  const abrirOrdem = id => { history.pushState({ jr: "o" }, ""); setOrdemId(id); scrollTo(0, 0); };
   const irPara = (nova, filtro = "todos") => {
     if (ordemId) history.back();
     setAba(nova); setFiltroCaixa(filtro); scrollTo(0, 0);
@@ -55,6 +70,15 @@ export default function App() {
   // Dados fictícios para testar no navegador (só em desenvolvimento)
   useEffect(() => {
     if (import.meta.env.DEV && location.search.includes("demo") && !dados.ordens.length) setDados(dadosDemo());
+  }, []);
+
+  // Fotos que ainda estão dentro dos dados (versões antigas) vão para o IndexedDB
+  useEffect(() => {
+    migrarFotos(dados.ordens).then(novas => {
+      if (!novas) return;
+      const porId = new Map(novas.map(o => [o.id, o.fotos]));
+      setDados(d => ({ ...d, ordens: d.ordens.map(({ antes, depois, ...o }) => ({ ...o, fotos: porId.get(o.id) ?? o.fotos ?? [] })) }));
+    }).catch(e => console.error("Falha ao migrar fotos", e));
   }, []);
 
   /* ---------- ações ---------- */
@@ -69,7 +93,10 @@ export default function App() {
   };
   const receber = l => {
     setDados(d => ({ ...d, lancamentos: d.lancamentos.map(x => (x.id === l.id ? { ...x, status: "recebido", data: hoje() } : x)) }));
-    avisar("Pagamento recebido");
+    avisar("Pagamento recebido", false, {
+      nome: "Desfazer",
+      fn: () => setDados(d => ({ ...d, lancamentos: d.lancamentos.map(x => (x.id === l.id ? l : x)) })),
+    });
   };
   const salvarOrdem = (o, novos) => {
     setDados(d => ({
@@ -82,12 +109,13 @@ export default function App() {
     fecharFolha(); avisar(nova ? "Serviço criado" : "Serviço salvo");
   };
   const mudarStatus = (id, status) => setDados(d => ({
-    ...d, ordens: d.ordens.map(o => (o.id === id ? { ...o, status, ...(status === "entregue" && (!o.entrega || o.entrega > hoje()) ? { entrega: hoje() } : {}) } : o)),
+    ...d, ordens: d.ordens.map(o => (o.id === id ? { ...o, status, entregueEm: status === "entregue" ? (o.entregueEm || hoje()) : null } : o)),
   }));
   const excluirOrdem = o => {
     const n = dados.lancamentos.filter(l => l.ordemId === o.id).length;
     if (!confirm(`Excluir o serviço "${o.carro}"?${n ? `\n\nOs ${n} lançamentos dele continuam no caixa.` : ""}`)) return;
     setDados(d => ({ ...d, ordens: d.ordens.filter(x => x.id !== o.id), lancamentos: d.lancamentos.map(l => (l.ordemId === o.id ? { ...l, ordemId: null } : l)) }));
+    apagarFotos((o.fotos || []).map(f => f.id).filter(Boolean)).catch(() => {});
     history.back(); avisar("Serviço excluído");
   };
   const gerarPdf = async (tipo, o) => {
@@ -102,7 +130,8 @@ export default function App() {
   };
   const backup = async () => {
     try {
-      const blob = new Blob([JSON.stringify({ ...dados, ultimoBackup: hoje() })], { type: "application/json" });
+      const fotos = await exportarFotos(dados.ordens);
+      const blob = new Blob([JSON.stringify({ ...dados, ultimoBackup: hoje(), fotos })], { type: "application/json" });
       await compartilharArquivo(`backup-estudiojr-${hoje()}.json`, blob, "Cópia de segurança");
       setDados(d => ({ ...d, ultimoBackup: hoje() }));
       avisar("Cópia de segurança pronta");
@@ -112,9 +141,13 @@ export default function App() {
   };
   const restaurar = async arquivo => {
     try {
-      const novo = normalizar(JSON.parse(await arquivo.text()));
+      const bruto = JSON.parse(await arquivo.text());
+      const novo = normalizar(bruto);
       if (!confirm(`Trocar os dados atuais por esta cópia?\n\n${novo.ordens.length} serviços e ${novo.lancamentos.length} lançamentos.`)) return;
-      setDados(novo); fecharFolha(); avisar("Dados restaurados");
+      await importarFotos(bruto.fotos);
+      const { fotos, ...semFotos } = novo;
+      const migradas = await migrarFotos(semFotos.ordens); // cópias antigas têm as fotos dentro
+      setDados({ ...semFotos, ordens: migradas || semFotos.ordens }); fecharFolha(); avisar("Dados restaurados");
     } catch {
       avisar("Arquivo de cópia inválido", true);
     }
@@ -128,7 +161,8 @@ export default function App() {
     tela = <ServicoDetalhe ordem={ordem} dados={dados} voltar={() => history.back()}
       editar={() => abrirFolha("ordem", ordem)} mudarStatus={s => mudarStatus(ordem.id, s)}
       novoLanc={ini => abrirFolha("lanc", ini)} editarLanc={editarLanc} receber={receber}
-      excluir={() => excluirOrdem(ordem)} pdf={t => gerarPdf(t, ordem)} />;
+      oficina={dados.oficina} excluir={() => excluirOrdem(ordem)} pdf={t => gerarPdf(t, ordem)}
+      addFotos={novas => { setDados(d => ({ ...d, ordens: d.ordens.map(o => (o.id === ordem.id ? { ...o, fotos: [...(o.fotos || []), ...novas] } : o)) })); avisar(novas.length > 1 ? `${novas.length} fotos adicionadas` : "Foto adicionada"); }} />;
   } else if (aba === "inicio") {
     tela = <Inicio dados={dados} abrirOrdem={abrirOrdem} irPara={irPara} onAjustes={() => abrirFolha("ajustes")} onBackup={backup} />;
   } else if (aba === "servicos") {
@@ -163,6 +197,7 @@ export default function App() {
       {toast && (
         <div className={"toast" + (toast.erro ? " erro" : "")} role="status">
           {toast.erro ? <TriangleAlert size={18} /> : <CircleCheck size={18} />}{toast.msg}
+          {toast.acao && <button onClick={() => { toast.acao.fn(); setToast(null); }}>{toast.acao.nome}</button>}
         </div>
       )}
     </div>
