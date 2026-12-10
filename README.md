@@ -1,6 +1,6 @@
 Estúdio JR Financeiro
 
-Aplicação financeira desenvolvida para controle de receitas, despesas e relatórios de uma oficina de pintura e funilaria.
+Aplicativo de gestão de uma oficina de pintura e funilaria: serviços por carro, o que falta receber, caixa do mês, resumos automáticos e orçamento e recibo em PDF para mandar ao cliente.
 
 O projeto funciona como uma PWA (Progressive Web App), podendo ser utilizado diretamente no navegador ou instalado em dispositivos Android.
 
@@ -8,9 +8,12 @@ O projeto funciona como uma PWA (Progressive Web App), podendo ser utilizado dir
 
 Funcionalidades
 
-- Controle de receitas
-- Controle de despesas
-- Relatórios financeiros
+- Serviços por carro: cliente, WhatsApp, fotos de antes e depois, situação, valor, pagamentos, gastos e lucro
+- "A receber" em destaque, com pagamentos atrasados
+- Controle de receitas e despesas, mês a mês
+- Resumo do mês com frases automáticas e gráfico dos últimos 6 meses
+- Orçamento e recibo em PDF com a logo da oficina
+- Cópia de segurança e restauração, com lembrete a cada 2 semanas
 - Persistência de dados local
 - Instalação como aplicativo mobile
 - Compatível com Android via Capacitor
@@ -19,6 +22,7 @@ Funcionalidades
 
 Tecnologias Utilizadas
 
+- React
 - JavaScript
 - HTML
 - CSS
