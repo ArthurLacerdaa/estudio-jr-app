@@ -1,0 +1,90 @@
+import { useState } from "react";
+import { Eye, EyeOff, Settings, ChevronRight, ShieldCheck, Wrench } from "lucide-react";
+import logo from "../assets/logo.png";
+import { aReceber, doMes } from "../lib/calc";
+import { brl, mesAtual, nomeMes, fmtData, pct, hoje, somarDias } from "../lib/format";
+import { Etiqueta, FotoOrdem } from "../components/ui";
+
+const saudacao = () => {
+  const h = new Date().getHours();
+  return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+};
+
+export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup }) {
+  const [ver, setVer] = useState(() => localStorage.getItem("jr_ocultar") !== "1");
+  const alternar = () => { localStorage.setItem("jr_ocultar", ver ? "1" : "0"); setVer(!ver); };
+  const m = doMes(dados, mesAtual());
+  const ar = aReceber(dados);
+  const naOficina = dados.ordens.filter(o => o.status !== "entregue")
+    .sort((a, b) => ["pronto", "andamento", "aguardando"].indexOf(a.status) - ["pronto", "andamento", "aguardando"].indexOf(b.status));
+  const progresso = Math.min(100, pct(m.entrou, dados.meta));
+  const v = x => (ver ? brl(x) : "R$ •••••");
+  const semBackup = dados.lancamentos.length + dados.ordens.length > 0 &&
+    (!dados.ultimoBackup || dados.ultimoBackup < somarDias(hoje(), -14));
+
+  return (
+    <div className="tela">
+      <header className="topo">
+        <div className="logo"><img src={logo} alt="Estudio JR" /></div>
+        <h1>{saudacao()}<span className="sub">{nomeMes(mesAtual())}</span></h1>
+        <button className="icone-btn" onClick={onAjustes} aria-label="Ajustes"><Settings size={20} /></button>
+      </header>
+
+      <section className="caixa">
+        <button className="olho" onClick={alternar} aria-label={ver ? "Esconder valores" : "Mostrar valores"}>{ver ? <Eye size={20} /> : <EyeOff size={20} />}</button>
+        <span className="rot">Lucro do mês</span>
+        <div className="num grande">{v(m.lucro)}</div>
+        <div className="linha">
+          <div className="mini"><span className="rot">Entrou</span><span className="num" style={{ color: "#7ee0a6" }}>{v(m.entrou)}</span></div>
+          <div className="mini"><span className="rot">Saiu</span><span className="num" style={{ color: "#ff8a85" }}>{v(m.saiu)}</span></div>
+        </div>
+        <div className="meta-linha"><span>Meta {ver ? brl(dados.meta) : ""}</span><b>{progresso}%</b></div>
+        <div className="barra"><i style={{ width: progresso + "%" }} /></div>
+      </section>
+
+      {semBackup && (
+        <div className="aviso" style={{ marginTop: 12 }}>
+          <ShieldCheck size={20} style={{ flexShrink: 0 }} />
+          <span>{dados.ultimoBackup ? "Faz mais de 2 semanas da última cópia de segurança." : "Você ainda não fez nenhuma cópia de segurança."} <button onClick={onBackup}>Fazer agora</button></span>
+        </div>
+      )}
+
+      <div className="secao"><h2>A receber</h2>{ar.itens.length > 0 && <button onClick={() => irPara("caixa", "receber")}>Ver tudo</button>}</div>
+      <section className="card receber">
+        <div className="topo-r">
+          <div>
+            <div className="num grande ambar">{v(ar.total)}</div>
+            <span className="suave" style={{ fontSize: 14 }}>
+              {ar.itens.length ? `${ar.itens.length} ${ar.itens.length === 1 ? "pagamento" : "pagamentos"} em aberto` : "Ninguém te devendo. 👌"}
+            </span>
+          </div>
+          {ar.atrasado > 0 && <span className="tag atrasado">{v(ar.atrasado)} atrasado</span>}
+        </div>
+        {ar.itens.slice(0, 4).map((i, k) => (
+          <button key={k} className="devedor" onClick={() => (i.ordem ? abrirOrdem(i.ordem.id) : irPara("caixa", "receber"))}>
+            <span className="info">
+              <b>{i.ordem ? i.ordem.carro : i.lanc.desc}</b>
+              <small>{i.ordem?.cliente || "Sem cliente"}{i.vencimento ? ` · ${i.atrasado ? "venceu" : "vence"} ${fmtData(i.vencimento)}` : ""}</small>
+            </span>
+            <span className={"num " + (i.atrasado ? "vermelho" : "")}>{v(i.valor)}</span>
+            <ChevronRight size={18} className="suave" />
+          </button>
+        ))}
+      </section>
+
+      <div className="secao"><h2>Na oficina agora</h2><button onClick={() => irPara("servicos")}>Ver serviços</button></div>
+      {naOficina.length ? (
+        <div className="carrossel">
+          {naOficina.map(o => (
+            <button key={o.id} className="mini-ordem" onClick={() => abrirOrdem(o.id)}>
+              <div className="foto"><FotoOrdem ordem={o} /></div>
+              <div className="txt"><b>{o.carro}</b><Etiqueta status={o.status} /></div>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="card vazio-tela" style={{ padding: 24 }}><Wrench size={28} strokeWidth={1.5} /><b>Oficina vazia</b>Toque no + para registrar um carro.</div>
+      )}
+    </div>
+  );
+}
