@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Car, Download, Upload, Trash2, Receipt, Plus, X, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Car, Download, Upload, Trash2, Receipt, Plus, X, Undo2, MessageCircle } from "lucide-react";
 import { Folha, Campo, Opcoes, CampoValor, lerValor, mostrarValor } from "./ui";
 import { CampoFotos } from "./fotos";
 import { CampoAssinatura } from "./assinatura";
 import { ultimaCopiaAuto, copiaAutoDisponivel } from "../lib/copiaAuto";
 import { apagarFotos } from "../lib/fotos";
-import { CAT_SERV, CAT_DESP, STATUS, novoId } from "../lib/store";
+import { CAT_SERV, CAT_DESP, STATUS, novoId, nomeStatus } from "../lib/store";
+import { abrirWhatsApp } from "../lib/share";
 import { hoje, brl, fmtDataLonga, somarDias } from "../lib/format";
 import { FORMAS, resumoOrdem } from "../lib/calc";
 
@@ -256,7 +257,7 @@ export function FolhaOrdem({ inicial, ordens = [], onSalvar, onFechar }) {
 }
 
 /* ---------- ajustes, backup e dados da oficina ---------- */
-export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer, onFechar }) {
+export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onRestaurarAuto, onDesfazer, onFechar }) {
   const [of, setOf] = useState(dados.oficina);
   const [meta, setMeta] = useState(mostrarValor(dados.meta));
   const setO = (k, v) => setOf(x => ({ ...x, [k]: v }));
@@ -299,9 +300,10 @@ export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer
           <input type="file" hidden onChange={e => { const a = e.target.files?.[0]; e.target.value = ""; if (a) onRestaurar(a); }} />
         </label>
       </div>
+      {copiaAutoDisponivel() && <button className="btn" style={{ marginTop: 10 }} onClick={onRestaurarAuto}><Undo2 size={18} />Voltar para a última cópia automática</button>}
       {temAnterior && <button className="btn" style={{ marginTop: 10 }} onClick={onDesfazer}><Undo2 size={18} />Desfazer a última restauração</button>}
       {uso != null && <p className="uso">Espaço usado no celular (dados e fotos): {(uso / 1048576).toFixed(1).replace(".", ",")} MB</p>}
-      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estúdio JR · versão 2.5</p>
+      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estúdio JR · versão 2.6</p>
     </Folha>
   );
 }
@@ -316,6 +318,40 @@ export function FolhaReceber({ lanc, onEscolher, onFechar }) {
           {FORMAS.map(f => <button key={f.id} onClick={() => onEscolher(f.id)}>{f.nome}</button>)}
         </div>
       </div>
+    </Folha>
+  );
+}
+
+/* ---------- ficha do cliente: montada a partir dos serviços, sem cadastro separado ---------- */
+export function FolhaCliente({ nome, dados, onAbrirOrdem, onFechar }) {
+  const chave = s => (s || "").trim().toLowerCase();
+  const ordens = dados.ordens.filter(o => chave(o.cliente) === chave(nome)).sort((a, b) => (b.entrada || "").localeCompare(a.entrada || ""));
+  const resumos = ordens.map(o => ({ o, r: resumoOrdem(o, dados.lancamentos) }));
+  const pagou = resumos.reduce((s, x) => s + x.r.recebido, 0);
+  const deve = resumos.reduce((s, x) => s + x.r.aReceber, 0);
+  const fone = ordens.find(o => o.fone)?.fone;
+  const carros = [...new Map(ordens.map(o => [chave(o.placa) || chave(o.carro), o])).values()];
+  return (
+    <Folha titulo={nome} onFechar={onFechar}>
+      <div className="totais">
+        <div className="card"><span className="rot">Serviços</span><span className="num">{ordens.length}</span></div>
+        <div className="card"><span className="rot">Já pagou</span><span className="num verde">{brl(pagou)}</span></div>
+        <div className="card"><span className="rot">Deve</span><span className={"num " + (deve > 0 ? "ambar" : "suave")}>{brl(deve)}</span></div>
+      </div>
+      {fone && <button className="btn" style={{ marginBottom: 14 }} onClick={() => abrirWhatsApp(fone)}><MessageCircle size={18} />Conversar no WhatsApp</button>}
+      <Campo rotulo={carros.length === 1 ? "Carro" : "Carros"}>
+        <p style={{ margin: 0, lineHeight: 1.5 }}>{carros.map(o => o.carro + (o.placa ? ` (${o.placa})` : "")).join(" · ")}</p>
+      </Campo>
+      <Campo rotulo="Histórico">
+        <div className="lista">
+          {resumos.map(({ o, r }) => (
+            <button key={o.id} className="lanc" onClick={() => onAbrirOrdem(o.id)}>
+              <span className="info"><b>{o.carro}</b><small>{fmtDataLonga(o.entrada)} · {nomeStatus(o.status)}{r.aReceber > 0 ? ` · deve ${brl(r.aReceber)}` : ""}</small></span>
+              <span className="num">{r.cobrado ? brl(r.cobrado) : "—"}</span>
+            </button>
+          ))}
+        </div>
+      </Campo>
     </Folha>
   );
 }

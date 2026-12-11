@@ -65,3 +65,24 @@ export async function fazerCopiaAuto(dados) {
     rodando = false;
   }
 }
+
+// Acha a cópia automática mais nova que este app consegue ler. Serve quando os dados
+// somem do app (ex.: "Limpar dados" nas configurações do Android).
+export async function acharCopiaAuto() {
+  if (!copiaAutoDisponivel()) return null;
+  let arquivos = [];
+  try { arquivos = (await Filesystem.readdir({ path: PASTA, directory: Directory.Documents })).files || []; } catch { return null; }
+  const copias = arquivos
+    .filter(f => /^estudiojr-copia-automatica-.*\.json$/.test(f.name) && !f.name.endsWith("-gravando.json"))
+    .sort((a, b) => Number(b.mtime || 0) - Number(a.mtime || 0));
+  for (const f of copias) {
+    try {
+      const r = await Filesystem.readFile({ path: `${PASTA}/${f.name}`, directory: Directory.Documents, encoding: Encoding.UTF8 });
+      const texto = typeof r.data === "string" ? r.data : await r.data.text();
+      const d = JSON.parse(texto);
+      if (d?.versao === 5 && (d.ordens?.length || d.lancamentos?.length))
+        return { texto, quando: d.copiaAutomaticaEm || null, servicos: d.ordens?.length || 0, lancamentos: d.lancamentos?.length || 0 };
+    } catch { /* de outra instalação (sem permissão) ou arquivo ruim: tenta a próxima */ }
+  }
+  return null;
+}

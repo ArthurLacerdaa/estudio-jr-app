@@ -5,7 +5,7 @@ import { ChevronLeft, Pencil, MessageCircle, FileText, Receipt, Plus, Minus, Cam
 import { STATUS } from "../lib/store";
 import { ETAPAS } from "../lib/fotos";
 import { resumoOrdem } from "../lib/calc";
-import { brl, fmtData, fmtFone, hoje } from "../lib/format";
+import { brl, fmtData, fmtFone, hoje, somarDias } from "../lib/format";
 import { abrirWhatsApp } from "../lib/share";
 import { Foto, Comparar, Visualizador, BotaoAddFotos } from "../components/fotos";
 import { LinhaLanc } from "./Caixa";
@@ -13,12 +13,13 @@ import { LinhaLanc } from "./Caixa";
 // etapa sugerida para a próxima foto, conforme a situação do carro
 const ETAPA_DO_STATUS = { aguardando: "antes", andamento: "durante", pronto: "depois", entregue: "depois" };
 
-export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStatus, novoLanc, editarLanc, receber, pagar, excluir, pdf, addFotos, oficina, quitar, gerando }) {
+export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStatus, novoLanc, editarLanc, receber, pagar, excluir, pdf, addFotos, oficina, quitar, gerando, combinarPrazo, abrirCliente }) {
   const [ver, setVer] = useState(null); // índice da foto aberta em tela cheia
   const [perguntar, setPerguntar] = useState(false); // "recebeu agora?" ao marcar entregue
   const [outroValor, setOutroValor] = useState(null); // recebeu valor diferente (desconto)
   const [avisarPronto, setAvisarPronto] = useState(false);
   const [msgs, setMsgs] = useState(false);
+  const [prazo, setPrazo] = useState(false); // "quando vai pagar?" depois de entregar sem receber
   const r = resumoOrdem(ordem, dados.lancamentos);
   const lancs = [...r.ligados].sort((a, b) => b.data.localeCompare(a.data));
   const atrasado = ordem.entrega && ordem.entrega < hoje() && ordem.status !== "entregue";
@@ -92,12 +93,17 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
       )}
 
       <div className="dados-ordem">
-        <div><span className="rot">Cliente</span><b>{ordem.cliente || "—"}</b></div>
+        <div><span className="rot">Cliente</span><b>{ordem.cliente ? <button className="link" onClick={() => abrirCliente(ordem.cliente)}>{ordem.cliente}</button> : "—"}</b></div>
         <div><span className="rot">WhatsApp</span><b>{fmtFone(ordem.fone) || "—"}</b></div>
         <div><span className="rot">Entrada</span><b>{fmtData(ordem.entrada)}</b></div>
         {ordem.status === "entregue"
           ? <div><span className="rot">Entregue em</span><b>{ordem.entregueEm ? fmtData(ordem.entregueEm) : "—"}</b></div>
           : <div><span className="rot">Previsão de entrega</span><b className={atrasado ? "vermelho" : ""}>{ordem.entrega ? fmtData(ordem.entrega) : "—"}{atrasado ? " · atrasado" : ""}</b></div>}
+        {ordem.status === "entregue" && r.aReceber > 0 && (
+          <div style={{ gridColumn: "1 / -1" }}><span className="rot">Pagamento combinado</span>
+            <b className={ordem.pagarAte && ordem.pagarAte < hoje() ? "vermelho" : ""}>{ordem.pagarAte ? fmtData(ordem.pagarAte) + (ordem.pagarAte < hoje() ? " · atrasado" : "") : "sem data"}{" "}
+              <button className="link" onClick={() => setPrazo(true)}>{ordem.pagarAte ? "mudar" : "combinar data"}</button></b></div>
+        )}
         <div style={{ gridColumn: "1 / -1" }}><span className="rot">Serviços</span><b>{ordem.servicos?.join(", ") || "—"}</b></div>
       </div>
 
@@ -125,7 +131,21 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
               }}>{f.nome}</button>
             ))}
             {outroValor === null && <button className="depois" onClick={() => setOutroValor(mostrarValor(r.aReceber))}>Recebeu outro valor (desconto)</button>}
-            <button className="depois" onClick={() => { setPerguntar(false); setOutroValor(null); }}>Não, fica a receber</button>
+            <button className="depois" onClick={() => { setPerguntar(false); setOutroValor(null); setPrazo(true); }}>Não, fica a receber</button>
+          </div>
+        </div>
+      )}
+      {prazo && (
+        <div className="pergunta" role="group" aria-label="Quando vai pagar">
+          <b>Quando {ordem.cliente ? ordem.cliente.split(" ")[0] : "o cliente"} vai pagar os {brl(r.aReceber)}?</b>
+          <div className="opcoes-pag">
+            {[[7, "Em 7 dias"], [15, "Em 15 dias"], [30, "Em 30 dias"]].map(([n, t]) => (
+              <button key={n} onClick={() => { setPrazo(false); combinarPrazo(somarDias(hoje(), n)); }}>{t}</button>
+            ))}
+            <label className="outra-data">Outra data
+              <input type="date" min={hoje()} onChange={e => { if (e.target.value) { setPrazo(false); combinarPrazo(e.target.value); } }} />
+            </label>
+            <button className="depois" onClick={() => { setPrazo(false); if (ordem.pagarAte) combinarPrazo(null); }}>Sem data, cobro depois</button>
           </div>
         </div>
       )}

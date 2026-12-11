@@ -13,7 +13,7 @@ const saudacao = () => {
   return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 };
 
-export default function Inicio({ dados, abrirOrdem, irPara, pagar, onAjustes, onBackup }) {
+export default function Inicio({ dados, abrirOrdem, irPara, pagar, copiaAchada, onRestaurarCopia, onRestaurarArquivo, nativo, onAjustes, onBackup }) {
   const [ver, setVer] = useState(() => localStorage.getItem("jr_ocultar") !== "1");
   const alternar = () => { localStorage.setItem("jr_ocultar", ver ? "1" : "0"); setVer(!ver); };
   const m = doMes(dados, mesAtual());
@@ -74,6 +74,24 @@ export default function Inicio({ dados, abrirOrdem, irPara, pagar, onAjustes, on
             {contasAgora.length > 3 && <button className="btn-texto" onClick={() => irPara("caixa", "pagar")}>Mais {contasAgora.length - 3} {contasAgora.length - 3 === 1 ? "conta" : "contas"}</button>}
           </section>
         </>
+      )}
+
+      {copiaAchada && (
+        <div className="aviso" style={{ marginTop: 12 }}>
+          <ShieldCheck size={20} style={{ flexShrink: 0 }} />
+          <span>Achei uma cópia automática{copiaAchada.quando ? ` de ${new Date(copiaAchada.quando).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""} com {copiaAchada.servicos} serviços e {copiaAchada.lancamentos} lançamentos. <button onClick={onRestaurarCopia}>Restaurar</button></span>
+        </div>
+      )}
+
+      {!copiaAchada && nativo && !dados.ordens.length && !dados.lancamentos.length && (
+        <div className="aviso" style={{ marginTop: 12 }}>
+          <ShieldCheck size={20} style={{ flexShrink: 0 }} />
+          <span>Já usava o app neste celular? A cópia automática fica na pasta Documentos/EstudioJR.{" "}
+            <label style={{ fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>Restaurar uma cópia
+              <input type="file" hidden onChange={e => { const a = e.target.files?.[0]; e.target.value = ""; if (a) onRestaurarArquivo(a); }} />
+            </label>
+          </span>
+        </div>
       )}
 
       {semBackup && (
