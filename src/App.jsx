@@ -5,6 +5,7 @@ import { resumoOrdem } from "./lib/calc";
 import { hoje, fmtData } from "./lib/format";
 import { compartilharArquivo } from "./lib/share";
 import { tratarVoltar } from "./lib/voltar";
+import { fazerCopiaAuto } from "./lib/copiaAuto";
 import { App as AppNativo } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { migrarFotos, exportarFotos, importarFotos, apagarFotos } from "./lib/fotos";
@@ -67,6 +68,21 @@ export default function App() {
     if (ordemId) history.back();
     setAba(nova); setFiltroCaixa(filtro); scrollTo(0, 0);
   };
+
+  // Cópia automática em Documentos/EstudioJR quando o app vai para o fundo (só se mudou algo)
+  const dadosRef = useRef(dados);
+  const mudou = useRef(false);
+  useEffect(() => { if (dadosRef.current !== dados) mudou.current = true; dadosRef.current = dados; }, [dados]);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let h;
+    AppNativo.addListener("appStateChange", ({ isActive }) => {
+      if (isActive || !mudou.current) return;
+      mudou.current = false;
+      fazerCopiaAuto(dadosRef.current).then(ok => { if (!ok) mudou.current = true; });
+    }).then(x => { h = x; });
+    return () => h?.remove();
+  }, []);
 
   // Dados fictícios para testar no navegador (só em desenvolvimento)
   useEffect(() => {

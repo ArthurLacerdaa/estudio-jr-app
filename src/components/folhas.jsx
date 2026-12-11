@@ -3,6 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Car, Download, Upload, Trash2, Receipt, Pl
 import { Folha, Campo, Opcoes, CampoValor, lerValor, mostrarValor } from "./ui";
 import { CampoFotos } from "./fotos";
 import { CampoAssinatura } from "./assinatura";
+import { ultimaCopiaAuto, copiaAutoDisponivel } from "../lib/copiaAuto";
 import { apagarFotos } from "../lib/fotos";
 import { CAT_SERV, CAT_DESP, STATUS, novoId } from "../lib/store";
 import { hoje, brl, fmtDataLonga, somarDias } from "../lib/format";
@@ -233,6 +234,12 @@ export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer
         Os dados ficam só neste celular. Faça uma cópia e guarde no Drive ou mande para você no WhatsApp.
         {dados.ultimoBackup ? ` Última cópia: ${fmtDataLonga(dados.ultimoBackup)}.` : " Nenhuma cópia feita ainda."}
       </p>
+      {copiaAutoDisponivel() && (
+        <p className="aviso-ok">
+          <b>Cópia automática ligada.</b> Ao sair do app, uma cópia vai para a pasta Documentos/EstudioJR do celular, que continua lá mesmo se o app for desinstalado.
+          {ultimaCopiaAuto() ? ` Última: ${new Date(ultimaCopiaAuto()).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}.` : ""}
+        </p>
+      )}
       <div className="acoes">
         <button className="btn" onClick={onBackup}><Upload size={18} />Fazer cópia</button>
         <label className="btn" style={{ cursor: "pointer" }}>
