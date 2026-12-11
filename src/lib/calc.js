@@ -31,14 +31,20 @@ export function aReceber(dados) {
     if (r.aReceber <= 0) continue;
     const pend = r.ligados.filter(l => l.tipo === "receita" && l.status === "pendente");
     const vencimento = pend.map(l => l.data).sort()[0] || (o.status === "entregue" ? o.entregueEm || hj : null);
-    itens.push({ ordem: o, valor: r.aReceber, vencimento, atrasado: !!vencimento && vencimento < hj });
+    const atrasado = !!vencimento && vencimento < hj;
+    // "cobrar": carro pronto/entregue ou parcela vencida; "previsto": carro ainda sendo feito
+    const cobrar = atrasado || o.status === "pronto" || o.status === "entregue" || (!!vencimento && vencimento <= hj);
+    itens.push({ ordem: o, valor: r.aReceber, vencimento, atrasado, cobrar });
   }
   for (const l of dados.lancamentos) {
     if (l.tipo === "receita" && l.status === "pendente" && !l.ordemId)
-      itens.push({ lanc: l, valor: l.valor, vencimento: l.data, atrasado: l.data < hj });
+      itens.push({ lanc: l, valor: l.valor, vencimento: l.data, atrasado: l.data < hj, cobrar: l.data <= hj });
   }
-  itens.sort((a, b) => (b.atrasado - a.atrasado) || (a.vencimento || "9").localeCompare(b.vencimento || "9"));
-  return { total: soma(itens), atrasado: soma(itens.filter(i => i.atrasado)), itens };
+  itens.sort((a, b) => (b.atrasado - a.atrasado) || (b.cobrar - a.cobrar) || (a.vencimento || "9").localeCompare(b.vencimento || "9"));
+  return {
+    total: soma(itens), atrasado: soma(itens.filter(i => i.atrasado)),
+    cobrar: soma(itens.filter(i => i.cobrar)), previsto: soma(itens.filter(i => !i.cobrar)), itens,
+  };
 }
 
 // Números de um mês ("2026-12")
@@ -107,4 +113,17 @@ export function resumosDoMes(dados, mes) {
   else if (atual.entrou > 0) frases.push({ tom: "bom", texto: `Margem de ${pct(atual.lucro, atual.entrou)}%: de cada R$ 100 que entraram, sobraram R$ ${pct(atual.lucro, atual.entrou)}.` });
 
   return frases;
+}
+
+// Como o dinheiro entrou no mês (Pix, dinheiro, cartão)
+export const FORMAS = [
+  { id: "pix", nome: "Pix" }, { id: "dinheiro", nome: "Dinheiro" }, { id: "cartao", nome: "Cartão" }, { id: "outro", nome: "Outro" },
+];
+export const nomeForma = id => FORMAS.find(f => f.id === id)?.nome;
+export function porForma(lancs) {
+  const lista = lancs.filter(l => l.tipo === "receita" && l.status === "recebido");
+  const total = soma(lista);
+  const mapa = {};
+  for (const l of lista) { const k = nomeForma(l.forma) || "Não informado"; mapa[k] = (mapa[k] || 0) + l.valor; }
+  return Object.entries(mapa).map(([nome, valor]) => ({ nome, valor, pct: pct(valor, total) })).sort((a, b) => b.valor - a.valor);
 }

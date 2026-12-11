@@ -21,7 +21,7 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
   const progresso = Math.min(100, pct(m.entrou, dados.meta));
   const v = x => (ver ? brl(x) : "R$ •••••");
   const semBackup = dados.lancamentos.length + dados.ordens.length > 0 &&
-    (!dados.ultimoBackup || dados.ultimoBackup < somarDias(hoje(), -14));
+    (!dados.ultimoBackup || dados.ultimoBackup < somarDias(hoje(), -7));
 
   return (
     <div className="tela">
@@ -46,7 +46,7 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
       {semBackup && (
         <div className="aviso" style={{ marginTop: 12 }}>
           <ShieldCheck size={20} style={{ flexShrink: 0 }} />
-          <span>{dados.ultimoBackup ? "Faz mais de 2 semanas da última cópia de segurança." : "Você ainda não fez nenhuma cópia de segurança."} <button onClick={onBackup}>Fazer agora</button></span>
+          <span>{dados.ultimoBackup ? "Faz mais de uma semana da última cópia de segurança." : "Você ainda não fez nenhuma cópia de segurança."} <button onClick={onBackup}>Fazer agora</button></span>
         </div>
       )}
 
@@ -54,18 +54,20 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
       <section className="card receber">
         <div className="topo-r">
           <div>
-            <div className="num grande ambar">{v(ar.total)}</div>
-            <span className="suave" style={{ fontSize: 14 }}>
-              {ar.itens.length ? `${ar.itens.length} ${ar.itens.length === 1 ? "pagamento" : "pagamentos"} em aberto` : "Ninguém te devendo. 👌"}
+            {ar.itens.length ? <span className="rot">Para cobrar</span> : null}
+            <div className="num grande ambar">{v(ar.cobrar)}</div>
+            <span className="previsto">
+              {!ar.itens.length ? "Ninguém te devendo. 👌"
+                : ar.previsto > 0 ? `+ ${v(ar.previsto)} previsto dos carros na oficina` : `${ar.itens.length} ${ar.itens.length === 1 ? "pagamento" : "pagamentos"} em aberto`}
             </span>
           </div>
           {ar.atrasado > 0 && <span className="tag atrasado">{v(ar.atrasado)} atrasado</span>}
         </div>
-        {ar.itens.slice(0, 4).map((i, k) => (
-          <button key={k} className="devedor" onClick={() => (i.ordem ? abrirOrdem(i.ordem.id) : irPara("caixa", "receber"))}>
+        {ar.itens.slice(0, 4).map(i => (
+          <button key={i.ordem ? "o" + i.ordem.id : "l" + i.lanc.id} className="devedor" onClick={() => (i.ordem ? abrirOrdem(i.ordem.id) : irPara("caixa", "receber"))}>
             <span className="info">
               <b>{i.ordem ? i.ordem.carro : i.lanc.desc}</b>
-              <small>{i.ordem?.cliente || "Sem cliente"}{i.vencimento ? ` · ${i.atrasado ? "venceu" : "vence"} ${fmtData(i.vencimento)}` : ""}</small>
+              <small>{i.ordem?.cliente || "Sem cliente"}{i.vencimento ? ` · ${i.atrasado ? "venceu" : "vence"} ${fmtData(i.vencimento)}` : i.cobrar ? "" : " · previsto"}</small>
             </span>
             <span className={"num " + (i.atrasado ? "vermelho" : "")}>{v(i.valor)}</span>
             <ChevronRight size={18} className="suave" />

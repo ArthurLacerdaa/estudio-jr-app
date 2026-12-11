@@ -105,7 +105,22 @@ function assinatura(doc, y, nome) {
   doc.text(nome, 105, y + 5, { align: "center" });
 }
 
-const numeroDe = ordem => String(ordem.id).slice(-6);
+const numeroDe = ordem => (ordem.numero ? "OS " + String(ordem.numero).padStart(4, "0") : String(ordem.id).slice(-6));
+
+// Se o próximo bloco não cabe acima da assinatura, continua em outra página
+const LIMITE = 238;
+function caber(doc, y, altura, oficina, rodapeTxt) {
+  if (y + altura <= LIMITE) return y;
+  rodape(doc, oficina, rodapeTxt);
+  doc.addPage();
+  return 22;
+}
+// a assinatura fica no fim da última página
+function fechar(doc, y, oficina, rodapeTxt) {
+  if (y > LIMITE) { rodape(doc, oficina, rodapeTxt); doc.addPage(); }
+  assinatura(doc, 250, oficina.nome || "Estudio JR");
+  rodape(doc, oficina, rodapeTxt);
+}
 const nomeArquivo = (tipo, ordem) =>
   `${tipo}-${(ordem.carro || "servico").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.pdf`;
 
@@ -114,21 +129,41 @@ export async function gerarOrcamento(ordem, oficina) {
   let y = await cabecalho(doc, oficina, "ORÇAMENTO", numeroDe(ordem));
   y = blocoCliente(doc, y, ordem);
 
+  const RODAPE = "Obrigado pela preferência!";
+  const itens = (ordem.itens || []).filter(i => i.desc);
   doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...ESCURO);
-  doc.text("Serviços", 18, y); y += 7;
-  const servicos = ordem.servicos?.length ? ordem.servicos : ["Serviço"];
-  doc.setFont("helvetica", "normal"); doc.setFontSize(11);
-  servicos.forEach(s => {
-    doc.setFillColor(...VERMELHO); doc.circle(20, y - 1.3, 0.9, "F");
-    doc.text(s, 24, y); y += 6.5;
-  });
+  if (itens.length) {
+    doc.text("Item", 18, y); doc.text("Valor", 192, y, { align: "right" }); y += 3;
+    doc.setDrawColor(...ESCURO); doc.setLineWidth(0.4); doc.line(18, y, 192, y); y += 6;
+    doc.setFont("helvetica", "normal");
+    itens.forEach(i => {
+      const linhas = doc.splitTextToSize(i.desc, 140);
+      y = caber(doc, y, linhas.length * 5 + 4, oficina, RODAPE);
+      doc.setTextColor(...ESCURO); doc.text(linhas, 18, y);
+      doc.text(i.valor ? brl(i.valor) : "—", 192, y, { align: "right" });
+      y += linhas.length * 5;
+      doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.line(18, y - 2, 192, y - 2); y += 4;
+    });
+    if (ordem.servicos?.length) {
+      doc.setFontSize(9.5); doc.setTextColor(...CINZA);
+      doc.text(`Serviços: ${new Intl.ListFormat("pt-BR").format(ordem.servicos)}.`, 18, y + 1); y += 6;
+    }
+  } else {
+    doc.text("Serviços", 18, y); y += 7;
+    const servicos = ordem.servicos?.length ? ordem.servicos : ["Serviço"];
+    doc.setFont("helvetica", "normal"); doc.setFontSize(11);
+    servicos.forEach(s => {
+      doc.setFillColor(...VERMELHO); doc.circle(20, y - 1.3, 0.9, "F");
+      doc.text(s, 24, y); y += 6.5;
+    });
+  }
   if (ordem.descricao) {
     y += 2;
     doc.setFontSize(10); doc.setTextColor(...CINZA);
-    const linhas = doc.splitTextToSize(ordem.descricao, 174);
-    doc.text(linhas, 18, y); y += linhas.length * 5;
+    for (const l of doc.splitTextToSize(ordem.descricao, 174)) { y = caber(doc, y, 5, oficina, RODAPE); doc.text(l, 18, y); y += 5; }
   }
   y += 8;
+  y = caber(doc, y, 32, oficina, RODAPE);
   doc.setFillColor(...ESCURO); doc.roundedRect(18, y, 174, 20, 3, 3, "F");
   doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "normal"); doc.setFontSize(10);
   doc.text("VALOR TOTAL", 24, y + 12.5);
@@ -139,16 +174,18 @@ export async function gerarOrcamento(ordem, oficina) {
   doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...CINZA);
   const notas = ["Orçamento válido por 15 dias.", "Valores sujeitos a alteração caso sejam encontrados danos ocultos durante o serviço."];
   if (ordem.entrega) notas.unshift(`Previsão de entrega: ${fmtDataLonga(ordem.entrega)}.`);
-  notas.forEach(n => { doc.text(n, 18, y); y += 5.5; });
+  notas.forEach(n => { y = caber(doc, y, 5.5, oficina, RODAPE); doc.text(n, 18, y); y += 5.5; });
 
-  assinatura(doc, 250, oficina.nome || "Estudio JR");
-  rodape(doc, oficina, "Obrigado pela preferência!");
+  fechar(doc, y, oficina, RODAPE);
   return { blob: doc.output("blob"), nome: nomeArquivo("orcamento", ordem) };
 }
 
-export async function gerarRecibo(ordem, lancamentos, oficina) {
-  const r = resumoOrdem(ordem, lancamentos);
-  const pagos = r.ligados.filter(l => l.tipo === "receita" && l.status === "recebido").sort((a, b) => a.data.localeCompare(b.data));
+// Recibo do total já recebido no serviço, ou de um pagamento só (lanc)
+export async function gerarRecibo(ordem, lancamentos, oficina, lanc = null) {
+  const RODAPE = "Este recibo comprova o pagamento dos valores acima.";
+  const r0 = resumoOrdem(ordem, lancamentos);
+  const r = lanc ? { ...r0, recebido: lanc.valor } : r0;
+  const pagos = lanc ? [lanc] : r.ligados.filter(l => l.tipo === "receita" && l.status === "recebido").sort((a, b) => a.data.localeCompare(b.data));
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   let y = await cabecalho(doc, oficina, "RECIBO", numeroDe(ordem));
   y = blocoCliente(doc, y, ordem);
@@ -162,7 +199,7 @@ export async function gerarRecibo(ordem, lancamentos, oficina) {
 
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...ESCURO);
   const servicos = (ordem.servicos?.length ? new Intl.ListFormat("pt-BR").format(ordem.servicos).toLowerCase() : "serviços de funilaria e pintura");
-  const frase = `Recebi de ${ordem.cliente || "________________________"} a quantia de ${brl(r.recebido)} (${porExtenso(r.recebido)}), referente a ${servicos} no veículo ${ordem.carro}.`;
+  const frase = `Recebi de ${ordem.cliente || "________________________"} a quantia de ${brl(r.recebido)} (${porExtenso(r.recebido)}), referente a ${lanc ? `${(lanc.desc || "pagamento").split(" · ")[0].toLowerCase()} de ` : ""}${servicos} no veículo ${ordem.carro}${lanc ? `, pago em ${fmtData(lanc.data)}` : ""}.`;
   const linhas = doc.splitTextToSize(frase, 174);
   doc.text(linhas, 18, y, { lineHeightFactor: 1.5 }); y += linhas.length * 6.5 + 8;
 
@@ -170,6 +207,7 @@ export async function gerarRecibo(ordem, lancamentos, oficina) {
     doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("Pagamentos", 18, y); y += 6;
     doc.setFont("helvetica", "normal");
     pagos.forEach(p => {
+      y = caber(doc, y, 7.5, oficina, RODAPE);
       doc.setTextColor(...CINZA); doc.text(fmtData(p.data), 18, y);
       doc.setTextColor(...ESCURO); doc.text(p.desc || "Pagamento", 40, y);
       doc.text(brl(p.valor), 192, y, { align: "right" });
@@ -178,11 +216,11 @@ export async function gerarRecibo(ordem, lancamentos, oficina) {
     y += 4;
   }
   if (r.aReceber > 0) {
+    y = caber(doc, y, 6, oficina, RODAPE);
     doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...VERMELHO);
-    doc.text(`Saldo restante: ${brl(r.aReceber)}`, 18, y);
+    doc.text(`Saldo restante: ${brl(r.aReceber)}`, 18, y); y += 6;
   }
 
-  assinatura(doc, 250, oficina.nome || "Estudio JR");
-  rodape(doc, oficina, "Este recibo comprova o pagamento dos valores acima.");
-  return { blob: doc.output("blob"), nome: nomeArquivo("recibo", ordem) };
+  fechar(doc, y, oficina, RODAPE);
+  return { blob: doc.output("blob"), nome: nomeArquivo(lanc ? "recibo-pagamento" : "recibo", ordem) };
 }
