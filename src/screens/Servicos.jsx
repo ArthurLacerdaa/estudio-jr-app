@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Search, Car, List, LayoutGrid } from "lucide-react";
 import { STATUS } from "../lib/store";
-import { resumoOrdem } from "../lib/calc";
+import { resumoOrdem, prazo } from "../lib/calc";
 import { brl } from "../lib/format";
 import { Etiqueta, Vazio } from "../components/ui";
 import { CapaOrdem } from "../components/fotos";
@@ -18,7 +18,7 @@ export default function Servicos({ dados, abrirOrdem }) {
 
   const lista = dados.ordens
     .filter(o => (filtro === "abertos" ? o.status !== "entregue" : filtro === "todos" || o.status === filtro))
-    .filter(o => !busca || sem(`${o.carro} ${o.cliente} ${o.descricao}`).includes(sem(busca)))
+    .filter(o => !busca || sem(`${o.carro} ${o.placa || ""} ${o.placa?.replace(/\W/g, "") || ""} ${o.cliente} ${o.descricao}`).includes(sem(busca)))
     .sort((a, b) => (b.entrada || "").localeCompare(a.entrada || "") || b.id - a.id);
 
   return (
@@ -30,7 +30,7 @@ export default function Servicos({ dados, abrirOrdem }) {
           <button className={modo === "galeria" ? "on" : ""} onClick={() => trocarModo("galeria")} aria-label="Galeria de fotos" aria-pressed={modo === "galeria"}><LayoutGrid size={19} /></button>
         </div>
       </header>
-      <div className="busca"><Search size={18} /><input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar carro ou cliente" /></div>
+      <div className="busca"><Search size={18} /><input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar carro, placa ou cliente" /></div>
       <div className="chips quebra">
         {filtros.map(f => (
           <button key={f.id} className={"chip" + (filtro === f.id ? " on" : "")} onClick={() => setFiltro(f.id)}>
@@ -46,7 +46,7 @@ export default function Servicos({ dados, abrirOrdem }) {
             <button key={o.id} className="galeria-item" onClick={() => abrirOrdem(o.id)}>
               <div className="foto"><CapaOrdem ordem={o} size={30} />{(o.fotos?.length || 0) > 1 && <span className="qtd">{o.fotos.length} fotos</span>}</div>
               <b>{o.carro}</b>
-              <Etiqueta status={o.status} />
+              <div className="selos"><Etiqueta status={o.status} /><SeloPrazo o={o} /></div>
             </button>
           ))}
         </div>
@@ -58,8 +58,8 @@ export default function Servicos({ dados, abrirOrdem }) {
             <div className="foto"><CapaOrdem ordem={o} /></div>
             <div className="info">
               <div className="carro">{o.carro}</div>
-              <div className="cli">{[o.cliente, o.servicos?.join(", ")].filter(Boolean).join(" · ") || "Sem detalhes"}</div>
-              <Etiqueta status={o.status} />
+              <div className="cli">{[o.placa, o.cliente, o.servicos?.join(", ")].filter(Boolean).join(" · ") || "Sem detalhes"}</div>
+              <div className="selos"><Etiqueta status={o.status} /><SeloPrazo o={o} /></div>
             </div>
             <div className="dir">
               <span className="num">{r.cobrado ? brl(r.cobrado) : "—"}</span>
@@ -70,4 +70,9 @@ export default function Servicos({ dados, abrirOrdem }) {
       })}
     </div>
   );
+}
+
+export function SeloPrazo({ o }) {
+  const p = prazo(o);
+  return p ? <span className={"prazo " + p.tom}>{p.texto}</span> : null;
 }

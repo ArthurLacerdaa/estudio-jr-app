@@ -10,7 +10,7 @@ const blobParaBase64 = blob => new Promise((ok, erro) => {
 });
 
 // Compartilha um arquivo (WhatsApp, Drive, e-mail…). No navegador sem suporte, baixa o arquivo.
-export async function compartilharArquivo(nome, blob, titulo) {
+export async function compartilharArquivo(nome, blob, titulo, texto) {
   if (Capacitor.isNativePlatform()) {
     const ehTexto = blob.type.startsWith("application/json") || blob.type.startsWith("text/");
     const r = await Filesystem.writeFile({
@@ -19,19 +19,25 @@ export async function compartilharArquivo(nome, blob, titulo) {
       directory: Directory.Cache,
       ...(ehTexto ? { encoding: Encoding.UTF8 } : {}),
     });
-    await Share.share({ title: titulo, url: r.uri, dialogTitle: titulo });
-    return;
+    try {
+      await Share.share({ title: titulo, url: r.uri, dialogTitle: titulo, ...(texto ? { text: texto } : {}) });
+    } catch (e) {
+      if (/cancel/i.test(String(e?.message || e))) return false;
+      throw e;
+    }
+    return true;
   }
   const arquivo = new File([blob], nome, { type: blob.type });
   if (navigator.canShare?.({ files: [arquivo] })) {
-    try { await navigator.share({ files: [arquivo], title: titulo }); return; }
-    catch (e) { if (e.name === "AbortError") return; }
+    try { await navigator.share({ files: [arquivo], title: titulo, ...(texto ? { text: texto } : {}) }); return true; }
+    catch (e) { if (e.name === "AbortError") return false; }
   }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = nome;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return true;
 }
 
 export function abrirWhatsApp(fone, texto = "") {

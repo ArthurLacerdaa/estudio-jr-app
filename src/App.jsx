@@ -5,6 +5,7 @@ import { resumoOrdem } from "./lib/calc";
 import { hoje, fmtData } from "./lib/format";
 import { compartilharArquivo } from "./lib/share";
 import { tratarVoltar } from "./lib/voltar";
+import { fazerCopiaAuto } from "./lib/copiaAuto";
 import { App as AppNativo } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { migrarFotos, exportarFotos, importarFotos, apagarFotos } from "./lib/fotos";
@@ -25,9 +26,9 @@ const ABAS = [
 
 export default function App() {
   const [toast, setToast] = useState(null);
-  const avisar = useCallback((msg, erro = false, acao = null) => {
-    const ms = acao ? 5000 : 3000;
-    setToast({ msg, erro, acao, k: Date.now() });
+  const avisar = useCallback((msg, erro = false, acao = null, carregando = false) => {
+    const ms = acao ? 7000 : carregando ? 15000 : 3000;
+    setToast({ msg, erro, acao, carregando, k: Date.now() });
     setTimeout(() => setToast(t => (t && Date.now() - t.k >= ms - 100 ? null : t)), ms);
   }, []);
   const [dados, setDados] = useDados(() => avisar("Memória cheia: não foi possível salvar. Remova algumas fotos.", true));
@@ -68,6 +69,21 @@ export default function App() {
     setAba(nova); setFiltroCaixa(filtro); scrollTo(0, 0);
   };
 
+  // Cópia automática em Documentos/EstudioJR quando o app vai para o fundo (só se mudou algo)
+  const dadosRef = useRef(dados);
+  const mudou = useRef(false);
+  useEffect(() => { if (dadosRef.current !== dados) mudou.current = true; dadosRef.current = dados; }, [dados]);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let h;
+    AppNativo.addListener("appStateChange", ({ isActive }) => {
+      if (isActive || !mudou.current) return;
+      mudou.current = false;
+      fazerCopiaAuto(dadosRef.current).then(ok => { if (!ok) mudou.current = true; });
+    }).then(x => { h = x; });
+    return () => h?.remove();
+  }, []);
+
   // Dados fictícios para testar no navegador (só em desenvolvimento)
   useEffect(() => {
     if (import.meta.env.DEV && location.search.includes("demo") && !dados.ordens.length) setDados(normalizar(dadosDemo()));
@@ -88,9 +104,8 @@ export default function App() {
     fecharFolha(); avisar("Lançamento salvo");
   };
   const excluirLanc = l => {
-    if (!confirm(`Excluir "${l.desc}"?`)) return;
     setDados(d => ({ ...d, lancamentos: d.lancamentos.filter(x => x.id !== l.id) }));
-    fecharFolha(); avisar("Lançamento excluído");
+    fecharFolha(); avisar("Lançamento excluído", false, { nome: "Desfazer", fn: () => setDados(d => ({ ...d, lancamentos: [l, ...d.lancamentos.filter(x => x.id !== l.id)] })) });
   };
   const receber = l => {
     setDados(d => ({ ...d, lancamentos: d.lancamentos.map(x => (x.id === l.id ? { ...x, status: "recebido", data: hoje() } : x)) }));
@@ -112,42 +127,71 @@ export default function App() {
     fecharFolha(); avisar(nova ? "Serviço criado" : "Serviço salvo");
   };
   // Recebeu tudo que faltava de um serviço (ao entregar o carro)
-  const quitar = (o, forma) => {
-    const antes = dados.lancamentos;
+  // valorPago: quando o cliente pagou outro valor (desconto); o valor do serviço é acertado
+  const quitar = (o, forma, valorPago = null) => {
+    // para o Desfazer: só o que esta ação mexe (lançamentos pendentes do serviço e o valor dele)
+    const pendentes = dados.lancamentos.filter(l => l.ordemId === o.id && l.tipo === "receita" && l.status === "pendente");
+    const valorAntes = dados.ordens.find(x => x.id === o.id)?.valor ?? null;
+    const novo = novoId();
     setDados(d => {
       const r = resumoOrdem(o, d.lancamentos);
+      const cats = o.servicos?.length ? o.servicos : ["Pintura"];
+      if (valorPago !== null && Math.abs(valorPago - r.aReceber) > 0.009) {
+        // tira as parcelas pendentes e lança só o que entrou; o valor final do serviço vira recebido + pago agora
+        const lancs = d.lancamentos.filter(l => !(l.ordemId === o.id && l.tipo === "receita" && l.status === "pendente"));
+        lancs.unshift({ id: novo, tipo: "receita", status: "recebido", data: hoje(), valor: valorPago, forma, cats, ordemId: o.id,
+          desc: `Pagamento na entrega · ${o.carro}` });
+        const final = Math.round((r.recebido + valorPago) * 100) / 100;
+        return { ...d, lancamentos: lancs, ordens: d.ordens.map(x => (x.id === o.id ? { ...x, valor: final } : x)) };
+      }
       const lancs = d.lancamentos.map(l => (l.ordemId === o.id && l.tipo === "receita" && l.status === "pendente" ? { ...l, status: "recebido", data: hoje(), forma } : l));
-      if (r.naoLancado > 0) lancs.unshift({ id: novoId(), tipo: "receita", status: "recebido", data: hoje(), valor: r.naoLancado, forma,
-        cats: o.servicos?.length ? o.servicos : ["Pintura"], ordemId: o.id, desc: `Pagamento na entrega · ${o.carro}` });
+      if (r.naoLancado > 0) lancs.unshift({ id: novo, tipo: "receita", status: "recebido", data: hoje(), valor: r.naoLancado, forma,
+        cats, ordemId: o.id, desc: `Pagamento na entrega · ${o.carro}` });
       return { ...d, lancamentos: lancs };
     });
-    avisar("Pagamento recebido", false, { nome: "Desfazer", fn: () => setDados(d => ({ ...d, lancamentos: antes })) });
+    avisar("Pagamento recebido", false, { nome: "Desfazer", fn: () => setDados(d => {
+      const ids = new Set(pendentes.map(l => l.id));
+      const resto = d.lancamentos.filter(l => l.id !== novo && !ids.has(l.id));
+      return { ...d, lancamentos: [...pendentes, ...resto], ordens: d.ordens.map(x => (x.id === o.id ? { ...x, valor: valorAntes } : x)) };
+    }) });
   };
   const mudarStatus = (id, status) => setDados(d => ({
     ...d, ordens: d.ordens.map(o => (o.id === id ? { ...o, status, entregueEm: status === "entregue" ? (o.entregueEm || hoje()) : null } : o)),
   }));
   const excluirOrdem = o => {
     const n = dados.lancamentos.filter(l => l.ordemId === o.id).length;
-    if (!confirm(`Excluir o serviço "${o.carro}"?${n ? `\n\nOs ${n} lançamentos dele continuam no caixa.` : ""}`)) return;
+    const ligados = new Set(dados.lancamentos.filter(l => l.ordemId === o.id).map(l => l.id));
+    let desfeito = false;
     setDados(d => ({ ...d, ordens: d.ordens.filter(x => x.id !== o.id), lancamentos: d.lancamentos.map(l => (l.ordemId === o.id ? { ...l, ordemId: null } : l)) }));
-    apagarFotos((o.fotos || []).map(f => f.id).filter(Boolean)).catch(() => {});
-    history.back(); avisar("Serviço excluído");
+    // as fotos só são apagadas depois que o "Desfazer" some
+    setTimeout(() => { if (!desfeito) apagarFotos((o.fotos || []).map(f => f.id).filter(Boolean)).catch(() => {}); }, 8000);
+    history.back();
+    avisar(`Serviço excluído${n ? ` (os ${n} lançamentos ficam no caixa)` : ""}`, false, { nome: "Desfazer", fn: () => { desfeito = true; setDados(d => ({
+      ...d, ordens: [o, ...d.ordens.filter(x => x.id !== o.id)],
+      lancamentos: d.lancamentos.map(l => (ligados.has(l.id) ? { ...l, ordemId: o.id } : l)),
+    })); } });
   };
-  const gerarPdf = async (tipo, o, lanc = null) => {
+  const [gerando, setGerando] = useState(null);
+  const gerarPdf = async (tipo, o, lanc = null, texto = "") => {
+    if (gerando) return;
+    setGerando(tipo);
     try {
-      avisar("Gerando PDF…");
+      avisar("Gerando PDF…", false, null, true);
       const { gerarOrcamento, gerarRecibo } = await import("./lib/pdf");
       const { blob, nome } = tipo === "orcamento" ? await gerarOrcamento(o, dados.oficina) : await gerarRecibo(o, dados.lancamentos, dados.oficina, lanc);
-      await compartilharArquivo(nome, blob, tipo === "orcamento" ? "Orçamento" : "Recibo");
+      setToast(null);
+      await compartilharArquivo(nome, blob, tipo === "orcamento" ? "Orçamento" : "Recibo", texto);
     } catch (e) {
       console.error(e); avisar("Não foi possível gerar o PDF", true);
+    } finally {
+      setGerando(null);
     }
   };
   const backup = async () => {
     try {
       const fotos = await exportarFotos(dados.ordens);
       const blob = new Blob([JSON.stringify({ ...dados, ultimoBackup: hoje(), fotos })], { type: "application/json" });
-      await compartilharArquivo(`backup-estudiojr-${hoje()}.json`, blob, "Cópia de segurança");
+      if (!(await compartilharArquivo(`backup-estudiojr-${hoje()}.json`, blob, "Cópia de segurança"))) return; // cancelou
       setDados(d => ({ ...d, ultimoBackup: hoje() }));
       avisar("Cópia de segurança pronta");
     } catch (e) {
@@ -190,7 +234,7 @@ export default function App() {
     tela = <ServicoDetalhe ordem={ordem} dados={dados} voltar={() => history.back()}
       editar={() => abrirFolha("ordem", ordem)} mudarStatus={s => mudarStatus(ordem.id, s)}
       novoLanc={ini => abrirFolha("lanc", ini)} editarLanc={editarLanc} receber={receber}
-      oficina={dados.oficina} quitar={f => quitar(ordem, f)} excluir={() => excluirOrdem(ordem)} pdf={t => gerarPdf(t, ordem)}
+      oficina={dados.oficina} quitar={(f, v) => quitar(ordem, f, v)} excluir={() => excluirOrdem(ordem)} pdf={(t, texto) => gerarPdf(t, ordem, null, texto)} gerando={gerando}
       addFotos={novas => { setDados(d => ({ ...d, ordens: d.ordens.map(o => (o.id === ordem.id ? { ...o, fotos: [...(o.fotos || []), ...novas] } : o)) })); avisar(novas.length > 1 ? `${novas.length} fotos adicionadas` : "Foto adicionada"); }} />;
   } else if (aba === "inicio") {
     tela = <Inicio dados={dados} abrirOrdem={abrirOrdem} irPara={irPara} onAjustes={() => abrirFolha("ajustes")} onBackup={backup} />;
@@ -221,12 +265,12 @@ export default function App() {
       )}
       {folha?.tipo === "lanc" && <FolhaLancamento key={folha.inicial?.id || "novo"} inicial={folha.inicial} ordens={dados.ordens} lancamentos={dados.lancamentos}
         onRecibo={l => gerarPdf("recibo", dados.ordens.find(o => o.id === l.ordemId), l)} onSalvar={salvarLanc} onExcluir={excluirLanc} onFechar={fecharFolha} />}
-      {folha?.tipo === "ordem" && <FolhaOrdem inicial={folha.inicial} onSalvar={salvarOrdem} onFechar={fecharFolha} />}
+      {folha?.tipo === "ordem" && <FolhaOrdem inicial={folha.inicial} ordens={dados.ordens} onSalvar={salvarOrdem} onFechar={fecharFolha} />}
       {folha?.tipo === "ajustes" && <FolhaAjustes dados={dados} onMudar={p => { setDados(d => ({ ...d, ...p })); avisar("Ajustes salvos"); }} onBackup={backup} onRestaurar={restaurar} onDesfazer={desfazerRestauracao} onFechar={fecharFolha} />}
 
       {toast && (
         <div className={"toast" + (toast.erro ? " erro" : "")} role="status">
-          {toast.erro ? <TriangleAlert size={18} /> : <CircleCheck size={18} />}{toast.msg}
+          {toast.erro ? <TriangleAlert size={18} /> : toast.carregando ? <span className="girando claro" /> : <CircleCheck size={18} />}{toast.msg}
           {toast.acao && <button onClick={() => { toast.acao.fn(); setToast(null); }}>{toast.acao.nome}</button>}
         </div>
       )}

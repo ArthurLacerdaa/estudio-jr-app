@@ -53,7 +53,10 @@ export const lerValor = s => {
   const t = String(s ?? "").trim();
   if (!t) return 0;
   let n;
-  if (t.includes(",")) n = t.replace(/\./g, "").replace(",", ".");          // 1.250,50
+  const ult = Math.max(t.lastIndexOf(","), t.lastIndexOf("."));
+  if (t.includes(",") && t.includes(".")) n = t.slice(0, ult).replace(/[.,]/g, "") + "." + t.slice(ult + 1); // 1.250,50 ou 1,250.50
+  else if ((t.match(/,/g) || []).length > 1) n = t.replace(/,/g, "");     // 1,250,000
+  else if (t.includes(",")) n = t.replace(",", ".");                       // 1250,50
   else if (/^\d{1,3}(\.\d{3})+$/.test(t)) n = t.replace(/\./g, "");        // 1.250 ou 12.500 (milhar)
   else n = t;                                                                  // 1250 ou 1250.5
   return Math.round((parseFloat(n) || 0) * 100) / 100;

@@ -7,8 +7,8 @@ android {
         applicationId "com.estudiojr.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "2.2"
+        versionCode 5
+        versionName "2.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +16,20 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // A chave fica FORA do projeto: ~/.gradle/gradle.properties (ESTUDIOJR_*). Nunca no git.
+    signingConfigs {
+        release {
+            if (project.hasProperty("ESTUDIOJR_STORE_FILE")) {
+                storeFile file(ESTUDIOJR_STORE_FILE)
+                storePassword ESTUDIOJR_STORE_PASSWORD
+                keyAlias ESTUDIOJR_KEY_ALIAS
+                keyPassword ESTUDIOJR_KEY_PASSWORD
+            }
+        }
+    }
     buildTypes {
         release {
+            if (project.hasProperty("ESTUDIOJR_STORE_FILE")) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

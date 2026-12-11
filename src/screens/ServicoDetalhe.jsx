@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FORMAS } from "../lib/calc";
+import { CampoValor, lerValor, mostrarValor } from "../components/ui";
 import { ChevronLeft, Pencil, MessageCircle, FileText, Receipt, Plus, Minus, Camera, Trash2, ImagePlus } from "lucide-react";
 import { STATUS } from "../lib/store";
 import { ETAPAS } from "../lib/fotos";
@@ -12,17 +13,20 @@ import { LinhaLanc } from "./Caixa";
 // etapa sugerida para a próxima foto, conforme a situação do carro
 const ETAPA_DO_STATUS = { aguardando: "antes", andamento: "durante", pronto: "depois", entregue: "depois" };
 
-export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStatus, novoLanc, editarLanc, receber, excluir, pdf, addFotos, oficina, quitar }) {
+export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStatus, novoLanc, editarLanc, receber, excluir, pdf, addFotos, oficina, quitar, gerando }) {
   const [ver, setVer] = useState(null); // índice da foto aberta em tela cheia
   const [perguntar, setPerguntar] = useState(false); // "recebeu agora?" ao marcar entregue
+  const [outroValor, setOutroValor] = useState(null); // recebeu valor diferente (desconto)
+  const [avisarPronto, setAvisarPronto] = useState(false);
   const [msgs, setMsgs] = useState(false);
   const r = resumoOrdem(ordem, dados.lancamentos);
   const lancs = [...r.ligados].sort((a, b) => b.data.localeCompare(a.data));
   const atrasado = ordem.entrega && ordem.entrega < hoje() && ordem.status !== "entregue";
   const fotos = ETAPAS.flatMap(e => (ordem.fotos || []).filter(f => f.etapa === e.id));
   const antes = fotos.find(f => f.etapa === "antes"), depois = fotos.find(f => f.etapa === "depois");
-  const etapaNova = ETAPA_DO_STATUS[ordem.status] || "antes";
+  const [etapaNova, setEtapaNova] = useState(ETAPA_DO_STATUS[ordem.status] || "antes");
   const nomeEtapa = ETAPAS.find(e => e.id === etapaNova).nome.toLowerCase();
+  const msgsProntas = mensagens(ordem, oficina, r);
 
   return (
     <div className="tela">
@@ -42,6 +46,10 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
         </BotaoAddFotos>
       )}
 
+      <div className="etapa-sel" role="group" aria-label="Etapa das próximas fotos">
+        <span>Fotos de</span>
+        {ETAPAS.map(e => <button key={e.id} className={etapaNova === e.id ? "on" : ""} onClick={() => setEtapaNova(e.id)} aria-pressed={etapaNova === e.id}>{e.nome}</button>)}
+      </div>
       {fotos.length > 0 && (
         <div className="galeria-faixa">
           {fotos.map((f, i) => (
@@ -50,8 +58,11 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
               <span>{ETAPAS.find(e => e.id === f.etapa)?.nome}</span>
             </button>
           ))}
+          <BotaoAddFotos etapa={etapaNova} camera onAdicionar={n => addFotos(n)}>
+            <Camera size={22} /><span>Câmera</span>
+          </BotaoAddFotos>
           <BotaoAddFotos etapa={etapaNova} onAdicionar={n => addFotos(n)}>
-            <ImagePlus size={22} /><span>Foto de {nomeEtapa}</span>
+            <ImagePlus size={22} /><span>Galeria</span>
           </BotaoAddFotos>
         </div>
       )}
@@ -60,15 +71,19 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
       {ordem.descricao && <p className="medio" style={{ marginTop: 6, lineHeight: 1.45 }}>{ordem.descricao}</p>}
 
       <div className="atalhos">
-        <button onClick={() => pdf("orcamento")}><FileText size={20} />Orçamento</button>
-        <button onClick={() => pdf("recibo")} disabled={!r.recebido}><Receipt size={20} />Recibo</button>
+        <button onClick={() => pdf("orcamento", msgsProntas.find(m => m.titulo === "Orçamento")?.texto)} disabled={!!gerando}>
+          {gerando === "orcamento" ? <span className="girando" /> : <FileText size={20} />}Orçamento
+        </button>
+        <button onClick={() => pdf("recibo")} disabled={!r.recebido || !!gerando}>
+          {gerando === "recibo" ? <span className="girando" /> : <Receipt size={20} />}Recibo
+        </button>
         <button onClick={() => setMsgs(!msgs)} disabled={!ordem.fone} aria-expanded={msgs}>
           <MessageCircle size={20} />WhatsApp
         </button>
       </div>
       {msgs && (
         <div className="msgs">
-          {mensagens(ordem, oficina, r).map(m => (
+          {msgsProntas.map(m => (
             <button key={m.titulo} onClick={() => { setMsgs(false); abrirWhatsApp(ordem.fone, m.texto); }}>
               <MessageCircle size={20} /><span><b>{m.titulo}</b><small>{m.resumo}</small></span>
             </button>
@@ -92,15 +107,34 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
           <button key={s.id} className={"etapa" + (ordem.status === s.id ? " on" : "")} onClick={() => {
             mudarStatus(s.id);
             setPerguntar(s.id === "entregue" && ordem.status !== "entregue" && r.aReceber > 0);
+            setOutroValor(null);
+            setAvisarPronto(s.id === "pronto" && ordem.status !== "pronto" && !!ordem.fone);
           }}>{s.curto || s.nome}</button>
         ))}
       </div>
       {perguntar && (
         <div className="pergunta" role="group" aria-label="Pagamento na entrega">
-          <b>Recebeu os {brl(r.aReceber)} agora?</b>
+          <b>{outroValor === null ? `Recebeu os ${brl(r.aReceber)} agora?` : "Quanto recebeu? Escolha como pagou:"}</b>
+          {outroValor !== null && <CampoValor valor={outroValor} onMudar={setOutroValor} autoFocus cor="var(--green)" />}
           <div className="opcoes-pag">
-            {FORMAS.slice(0, 3).map(f => <button key={f.id} onClick={() => { setPerguntar(false); quitar(f.id); }}>{f.nome}</button>)}
-            <button className="depois" onClick={() => setPerguntar(false)}>Não, fica a receber</button>
+            {FORMAS.map(f => (
+              <button key={f.id} disabled={outroValor !== null && !(lerValor(outroValor) > 0)} onClick={() => {
+                setPerguntar(false);
+                quitar(f.id, outroValor === null ? null : lerValor(outroValor));
+                setOutroValor(null);
+              }}>{f.nome}</button>
+            ))}
+            {outroValor === null && <button className="depois" onClick={() => setOutroValor(mostrarValor(r.aReceber))}>Recebeu outro valor (desconto)</button>}
+            <button className="depois" onClick={() => { setPerguntar(false); setOutroValor(null); }}>Não, fica a receber</button>
+          </div>
+        </div>
+      )}
+      {avisarPronto && (
+        <div className="pergunta" role="group" aria-label="Avisar o cliente">
+          <b>Avisar {ordem.cliente ? ordem.cliente.split(" ")[0] : "o cliente"} que o carro está pronto?</b>
+          <div className="opcoes-pag dois">
+            <button onClick={() => { setAvisarPronto(false); abrirWhatsApp(ordem.fone, msgsProntas[0].texto); }}><MessageCircle size={18} />Mandar no WhatsApp</button>
+            <button className="depois" onClick={() => setAvisarPronto(false)}>Agora não</button>
           </div>
         </div>
       )}
@@ -136,14 +170,15 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
 // Mensagens prontas para o cliente
 function mensagens(ordem, oficina, r) {
   const nome = ordem.cliente ? ", " + ordem.cliente.split(" ")[0] : "";
-  const quem = oficina?.nome || "Estudio JR";
+  const quem = oficina?.nome || "Estúdio JR";
+  const pix = oficina?.pix ? ` Chave Pix: ${oficina.pix}` : "";
   const lista = [];
   if (ordem.status === "pronto" || ordem.status === "entregue")
     lista.push({ titulo: "Carro pronto", resumo: "Avisa que pode buscar",
-      texto: `Olá${nome}! Aqui é do ${quem}. O ${ordem.carro} está pronto, pode vir buscar quando quiser.${r.aReceber > 0 ? ` O valor que falta é ${brl(r.aReceber)}.` : ""}` });
+      texto: `Olá${nome}! Aqui é do ${quem}. O ${ordem.carro} está pronto, pode vir buscar quando quiser.${r.aReceber > 0 ? ` O valor que falta é ${brl(r.aReceber)}.${pix}` : ""}` });
   if (r.aReceber > 0)
     lista.push({ titulo: "Lembrete de pagamento", resumo: `Falta ${brl(r.aReceber)}`,
-      texto: `Olá${nome}! Aqui é do ${quem}. Passando para lembrar do valor de ${brl(r.aReceber)} do serviço no ${ordem.carro}. Pode ser por Pix. Obrigado!` });
+      texto: `Olá${nome}! Aqui é do ${quem}. Passando para lembrar do valor de ${brl(r.aReceber)} do serviço no ${ordem.carro}. ${pix || " Pode ser por Pix."} Obrigado!` });
   lista.push({ titulo: "Orçamento", resumo: ordem.valor ? `Valor de ${brl(ordem.valor)}` : "Para mandar junto com o PDF",
     texto: `Olá${nome}! Aqui é do ${quem}. Segue o orçamento do ${ordem.carro}${ordem.valor ? `: ${brl(ordem.valor)}` : ""}. Qualquer dúvida, é só chamar.` });
   if (ordem.status === "andamento")

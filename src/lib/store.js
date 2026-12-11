@@ -33,7 +33,7 @@ const vazio = () => ({
   lancamentos: [],
   meta: 15000,
   proxNumero: 1,
-  oficina: { nome: "Estudio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "", assinatura: "" },
+  oficina: { nome: "Estúdio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "", assinatura: "", pix: "", garantia: "" },
   ultimoBackup: null,
 });
 
@@ -48,15 +48,17 @@ const ehSemente = (trans, projs) =>
 
 const STATUS_ANTIGO = { "PENDENTE": "aguardando", "EM EXECUÇÃO": "andamento", "FINALIZADO": "entregue" };
 
-const normalizarLanc = t => ({
+const normalizarLanc = ({ cat, projetoId, ...t }) => ({
+  ...t, // mantém campos novos (forma de pagamento etc.)
   id: t.id,
   data: t.data || hoje(),
   tipo: t.tipo === "despesa" ? "despesa" : "receita",
-  cats: Array.isArray(t.cats) && t.cats.length ? t.cats : [t.cat || "Outros"],
+  cats: Array.isArray(t.cats) && t.cats.length ? t.cats : [cat || "Outros"],
   desc: t.desc || "",
   valor: Number(t.valor) || 0,
   status: t.tipo === "despesa" ? "pago" : (t.status === "pendente" ? "pendente" : "recebido"),
-  ordemId: t.ordemId ?? t.projetoId ?? null,
+  ordemId: t.ordemId ?? projetoId ?? null,
+  forma: t.forma ?? null,
 });
 
 // Converte o formato antigo (transações + projetos da galeria) para o novo
@@ -100,7 +102,7 @@ export function normalizar(d) {
   return {
     ...base, ...d,
     proxNumero: Math.max(d.proxNumero || 1, Math.max(0, ...numeros.values()) + 1),
-    oficina: { ...base.oficina, ...(d.oficina || {}) },
+    oficina: { ...base.oficina, ...(d.oficina || {}), ...(d.oficina?.nome === "Estudio JR" ? { nome: "Estúdio JR" } : {}) },
     ordens: (d.ordens || []).map(o => ({
       servicos: [], valor: null, fotos: [], itens: [], ...o, numero: numeros.get(o.id),
       // "entrega" é a previsão; "entregueEm" é o dia em que o carro saiu de verdade
@@ -113,6 +115,11 @@ export function normalizar(d) {
 export function carregar() {
   const atual = lerJSON(CHAVE);
   if (atual) return normalizar(atual);
+  // existe mas não dá para ler: guarda uma cópia antes que qualquer gravação passe por cima
+  const bruto = localStorage.getItem(CHAVE);
+  if (bruto && !localStorage.getItem(CHAVE + "_corrompido")) {
+    try { localStorage.setItem(CHAVE + "_corrompido", bruto); } catch { /* sem espaço */ }
+  }
 
   const trans = lerJSON(ANTIGAS.trans);
   const projs = lerJSON(ANTIGAS.projs);
