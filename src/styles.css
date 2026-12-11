@@ -161,6 +161,16 @@ img { display: block; }
 .lanc small { font-size: 14px; color: var(--ink3); }
 .lanc .num { font-size: 18px; white-space: nowrap; }
 .lanc .dir { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+.receber-btn.pagar { color: var(--red-ink); background: var(--red-soft); }
+.zap-btn { flex-shrink: 0; width: 44px; height: 44px; margin-right: 8px; border-radius: 12px; display: grid; place-items: center; background: var(--green-soft); color: var(--green); }
+.devedor-linha { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.devedor-linha .devedor { border-top: 0; flex: 1; min-width: 0; }
+.devedor-linha .receber-btn, .devedor-linha .zap-btn { margin-right: 0; }
+.receber > .devedor-linha:nth-child(2) { margin-top: 12px; }
+.contas-barra { margin: 12px 0; }
+.contas-barra i { background: var(--green); }
+.cat-linha.a .barra i { background: #d98b00; }
+.dia.vermelho { color: var(--red-ink); }
 .receber-btn { flex-shrink: 0; min-height: 44px; margin-right: 10px; font-size: 14px; font-weight: 700; color: var(--green); background: var(--green-soft); padding: 0 14px; border-radius: 12px; }
 .toast button { margin-left: 8px; font-weight: 700; color: #7ee0a6; padding: 6px 4px; }
 

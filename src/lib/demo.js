@@ -29,12 +29,16 @@ export function dadosDemo() {
     L(d(-8), "despesa", 1500, ["Colaboradores"], "Ajudante"),
     L(d(-38), "despesa", 1500, ["Colaboradores"], "Ajudante"),
     L(d(-4), "despesa", 260, ["Utilidades"], "Energia"),
+    { ...L(d(2), "despesa", 180, ["Utilidades"], "Internet", null, "pendente"), fixaId: 9001 },
+    L(d(-1), "despesa", 640, ["Materiais"], "Boleto do fornecedor de tintas", null, "pendente"),
+    L(d(9), "despesa", 1500, ["Colaboradores"], "Ajudante (2ª quinzena)", null, "pendente"),
     L(d(-15), "receita", 350, ["Outros"], "Retoque avulso"),
     L(d(-70), "receita", 4200, ["Pintura"], "Serviços do mês"),
     L(d(-70), "despesa", 2600, ["Aluguel", "Materiais"], "Despesas do mês"),
     L(d(-100), "receita", 3700, ["Lanternagem"], "Serviços do mês"),
     L(d(-100), "despesa", 2300, ["Materiais"], "Despesas do mês"),
   ];
-  return { versao: 5, ordens, lancamentos, meta: 12000, ultimoBackup: hoje(),
+  const fixas = [{ id: 9001, desc: "Internet", valor: 180, cats: ["Utilidades"], dia: Number(d(2).slice(8, 10)), ultimoMes: d(2).slice(0, 7) }];
+  return { versao: 5, ordens, lancamentos, fixas, meta: 12000, ultimoBackup: hoje(),
     oficina: { nome: "Estúdio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "" } };
 }

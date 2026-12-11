@@ -1,4 +1,4 @@
-import { hoje, mesDe, mudarMes, pct, brl, nomeMes } from "./format";
+import { hoje, mesDe, mudarMes, pct, brl, nomeMes, fmtData, somarDias } from "./format";
 import { CAT_SERV, CAT_DESP } from "./store";
 
 const cent = v => Math.round(v * 100) / 100; // evita sobra de 0,0000001 nas contas
@@ -52,8 +52,75 @@ export function aReceber(dados) {
 export function doMes(dados, mes, ateDia = null) {
   const doMes = dados.lancamentos.filter(l => mesDe(l.data) === mes && (!ateDia || l.data.slice(8, 10) <= ateDia));
   const entrou = soma(doMes.filter(l => l.tipo === "receita" && l.status === "recebido"));
-  const saiu = soma(doMes.filter(l => l.tipo === "despesa"));
+  const saiu = soma(doMes.filter(l => l.tipo === "despesa" && l.status !== "pendente"));
   return { lancamentos: doMes, entrou, saiu, lucro: cent(entrou - saiu) };
+}
+
+// Contas a pagar (gastos "pendentes"), da mais antiga para a mais nova
+export function aPagar(dados) {
+  const hj = hoje();
+  const itens = dados.lancamentos.filter(l => l.tipo === "despesa" && l.status === "pendente").sort((a, b) => a.data.localeCompare(b.data));
+  return {
+    itens, total: soma(itens), atrasado: soma(itens.filter(l => l.data < hj)),
+    doMes: soma(itens.filter(l => mesDe(l.data) <= mesDe(hj))), // até o fim deste mês, com as atrasadas
+  };
+}
+
+// Quanto ainda precisa entrar para pagar as contas do mês (as pagas + as que faltam pagar)
+export function fechamento(dados) {
+  const m = doMes(dados, mesDe(hoje()));
+  const ap = aPagar(dados);
+  const contas = cent(m.saiu + ap.doMes);
+  return { contas, entrou: m.entrou, falta: cent(contas - m.entrou), aPagar: ap };
+}
+
+// Separa por prazo: atrasado, hoje, próximos 7 dias, mais para frente
+export const GRUPOS_PRAZO = [
+  { id: "atrasado", nome: "Atrasados" }, { id: "hoje", nome: "Vencem hoje" },
+  { id: "semana", nome: "Próximos 7 dias" }, { id: "depois", nome: "Mais para frente" },
+];
+export function grupoPrazo(data) {
+  const hj = hoje();
+  if (!data) return "depois";
+  return data < hj ? "atrasado" : data === hj ? "hoje" : data <= somarDias(hj, 7) ? "semana" : "depois";
+}
+
+// Mensagem de cobrança para o WhatsApp
+export function textoCobranca(ordem, oficina, valor, vencimento) {
+  const nome = ordem?.cliente ? ", " + ordem.cliente.split(" ")[0] : "";
+  const quem = oficina?.nome || "Estúdio JR";
+  const pix = oficina?.pix ? ` Chave Pix: ${oficina.pix}.` : " Pode ser por Pix.";
+  const quando = vencimento ? `, combinado para ${fmtData(vencimento)}` : "";
+  return `Olá${nome}! Aqui é do ${quem}. Passando para lembrar do valor de ${brl(valor)} do serviço no ${ordem?.carro || "seu carro"}${quando}.${pix} Obrigado!`;
+}
+
+// Serviços entregues em cada mês: quanto já foi pago e quanto falta
+export function faturamentoMeses(dados, mes, n = 6) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const m = mudarMes(mes, -i);
+    let recebido = 0, falta = 0;
+    for (const o of dados.ordens) {
+      if (o.status !== "entregue" || mesDe(o.entregueEm || o.entrega || o.entrada) !== m) continue;
+      const r = resumoOrdem(o, dados.lancamentos);
+      recebido += Math.min(r.recebido, r.cobrado);
+      falta += r.aReceber;
+    }
+    out.push({ mes: m, label: nomeMes(m, true), recebido: cent(recebido), falta: cent(falta), faturado: cent(recebido + falta) });
+  }
+  return out;
+}
+
+// Há quanto tempo o dinheiro a receber está atrasado
+export function idadeAReceber(dados) {
+  const hj = hoje();
+  const faixas = [["Ainda não venceu", 0, 0], ["1 a 7 dias", 1, 7], ["8 a 30 dias", 8, 30], ["Mais de 30 dias", 31, Infinity]].map(([nome, de, ate]) => ({ nome, de, ate, valor: 0 }));
+  const ar = aReceber(dados);
+  for (const i of ar.itens) {
+    const dias = i.vencimento && i.atrasado ? Math.round((new Date(hj + "T12:00") - new Date(i.vencimento + "T12:00")) / 864e5) : 0;
+    faixas.find(f => dias >= f.de && dias <= f.ate).valor += i.valor;
+  }
+  return faixas.filter(f => f.valor > 0).map(f => ({ nome: f.nome, valor: cent(f.valor), pct: pct(f.valor, ar.total) }));
 }
 
 export function serieMeses(dados, mes, n = 6) {
@@ -68,7 +135,7 @@ export function serieMeses(dados, mes, n = 6) {
 
 export function porCategoria(lancs, tipo) {
   const cats = tipo === "receita" ? CAT_SERV : CAT_DESP;
-  const lista = lancs.filter(l => l.tipo === tipo && (tipo === "despesa" || l.status === "recebido"));
+  const lista = lancs.filter(l => l.tipo === tipo && (tipo === "despesa" ? l.status !== "pendente" : l.status === "recebido"));
   // receita com várias categorias: divide o valor igualmente entre elas
   const mapa = Object.fromEntries(cats.map(c => [c, 0]));
   for (const l of lista) for (const c of l.cats) mapa[cats.includes(c) ? c : "Outros"] += l.valor / l.cats.length;
@@ -113,6 +180,12 @@ export function resumosDoMes(dados, mes) {
 
   const ar = aReceber(dados);
   if (ar.atrasado > 0) frases.push({ tom: "ruim", texto: `Tem ${brl(ar.atrasado)} em atraso para cobrar.` });
+  if (emAndamento) {
+    const f = fechamento(dados);
+    if (f.aPagar.atrasado > 0) frases.push({ tom: "ruim", texto: `Tem ${brl(f.aPagar.atrasado)} em contas atrasadas para pagar.` });
+    if (f.contas > 0 && f.falta > 0) frases.push({ tom: "neutro", texto: `Faltam ${brl(f.falta)} entrando para cobrir as contas do mês (${brl(f.contas)}).` });
+    else if (f.contas > 0) frases.push({ tom: "bom", texto: `As contas do mês (${brl(f.contas)}) já estão cobertas pelo que entrou.` });
+  }
 
   if (atual.entrou > 0 && atual.lucro < 0) frases.push(emAndamento
     ? { tom: "neutro", texto: `Até agora saiu ${brl(-atual.lucro)} a mais do que entrou. O mês ainda não acabou: contas fixas costumam vir no começo.` }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FORMAS } from "../lib/calc";
+import { FORMAS, textoCobranca } from "../lib/calc";
 import { CampoValor, lerValor, mostrarValor } from "../components/ui";
 import { ChevronLeft, Pencil, MessageCircle, FileText, Receipt, Plus, Minus, Camera, Trash2, ImagePlus } from "lucide-react";
 import { STATUS } from "../lib/store";
@@ -13,7 +13,7 @@ import { LinhaLanc } from "./Caixa";
 // etapa sugerida para a próxima foto, conforme a situação do carro
 const ETAPA_DO_STATUS = { aguardando: "antes", andamento: "durante", pronto: "depois", entregue: "depois" };
 
-export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStatus, novoLanc, editarLanc, receber, excluir, pdf, addFotos, oficina, quitar, gerando }) {
+export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStatus, novoLanc, editarLanc, receber, pagar, excluir, pdf, addFotos, oficina, quitar, gerando }) {
   const [ver, setVer] = useState(null); // índice da foto aberta em tela cheia
   const [perguntar, setPerguntar] = useState(false); // "recebeu agora?" ao marcar entregue
   const [outroValor, setOutroValor] = useState(null); // recebeu valor diferente (desconto)
@@ -157,7 +157,7 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
 
       <div className="secao"><h2>Lançamentos</h2></div>
       {lancs.length ? (
-        <div className="lista">{lancs.map(l => <LinhaLanc key={l.id} l={l} onClick={() => editarLanc(l)} onReceber={receber} />)}</div>
+        <div className="lista">{lancs.map(l => <LinhaLanc key={l.id} l={l} onClick={() => editarLanc(l)} onReceber={receber} onPagar={pagar} />)}</div>
       ) : <p className="suave" style={{ fontSize: 14, padding: "0 2px" }}>Nenhum dinheiro registrado neste serviço ainda.</p>}
 
       <button className="btn perigo" style={{ marginTop: 28 }} onClick={excluir}><Trash2 size={18} />Excluir serviço</button>
@@ -178,7 +178,7 @@ function mensagens(ordem, oficina, r) {
       texto: `Olá${nome}! Aqui é do ${quem}. O ${ordem.carro} está pronto, pode vir buscar quando quiser.${r.aReceber > 0 ? ` O valor que falta é ${brl(r.aReceber)}.${pix}` : ""}` });
   if (r.aReceber > 0)
     lista.push({ titulo: "Lembrete de pagamento", resumo: `Falta ${brl(r.aReceber)}`,
-      texto: `Olá${nome}! Aqui é do ${quem}. Passando para lembrar do valor de ${brl(r.aReceber)} do serviço no ${ordem.carro}. ${pix || " Pode ser por Pix."} Obrigado!` });
+      texto: textoCobranca(ordem, oficina, r.aReceber) });
   lista.push({ titulo: "Orçamento", resumo: ordem.valor ? `Valor de ${brl(ordem.valor)}` : "Para mandar junto com o PDF",
     texto: `Olá${nome}! Aqui é do ${quem}. Segue o orçamento do ${ordem.carro}${ordem.valor ? `: ${brl(ordem.valor)}` : ""}. Qualquer dúvida, é só chamar.` });
   if (ordem.status === "andamento")

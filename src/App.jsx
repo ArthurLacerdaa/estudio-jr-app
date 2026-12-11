@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { House, Wrench, Wallet, ChartColumn, Plus, CircleCheck, TriangleAlert } from "lucide-react";
-import { useDados, normalizar, novoId } from "./lib/store";
+import { useDados, normalizar, novoId, gerarFixas } from "./lib/store";
 import { resumoOrdem } from "./lib/calc";
 import { hoje, fmtData } from "./lib/format";
 import { compartilharArquivo } from "./lib/share";
@@ -37,6 +37,14 @@ export default function App() {
   const [filtroCaixa, setFiltroCaixa] = useState("todos");
   const [ordemId, setOrdemId] = useState(null);
   const [folha, setFolha] = useState(null); // { tipo, inicial }
+
+  // Contas fixas: ao abrir o app e ao voltar para ele, cria as contas do mês que virou
+  useEffect(() => {
+    const gerar = () => document.visibilityState === "visible" && setDados(gerarFixas);
+    gerar();
+    document.addEventListener("visibilitychange", gerar);
+    return () => document.removeEventListener("visibilitychange", gerar);
+  }, []);
 
   // Botão "voltar" do Android fecha a folha aberta ou o serviço aberto
   const estado = useRef({});
@@ -99,9 +107,25 @@ export default function App() {
   }, []);
 
   /* ---------- ações ---------- */
-  const salvarLanc = l => {
-    setDados(d => ({ ...d, lancamentos: d.lancamentos.some(x => x.id === l.id) ? d.lancamentos.map(x => (x.id === l.id ? l : x)) : [l, ...d.lancamentos] }));
-    fecharFolha(); avisar("Lançamento salvo");
+  const salvarLanc = (l, repetir = false) => {
+    let fixa = null;
+    if (repetir && !l.fixaId) {
+      fixa = { id: novoId(), desc: l.desc, valor: l.valor, cats: l.cats, dia: Number(l.data.slice(8, 10)), ultimoMes: l.data.slice(0, 7) };
+      l = { ...l, fixaId: fixa.id };
+    }
+    setDados(d => ({
+      ...d, fixas: fixa ? [...(d.fixas || []), fixa] : d.fixas,
+      lancamentos: d.lancamentos.some(x => x.id === l.id) ? d.lancamentos.map(x => (x.id === l.id ? l : x)) : [l, ...d.lancamentos],
+    }));
+    fecharFolha(); avisar(fixa ? "Conta fixa salva: aparece todo mês" : "Lançamento salvo");
+  };
+  const pararFixa = id => {
+    setDados(d => ({ ...d, fixas: (d.fixas || []).filter(f => f.id !== id), lancamentos: d.lancamentos.map(l => (l.fixaId === id ? { ...l, fixaId: null } : l)) }));
+    fecharFolha(); avisar("Essa conta não vai mais repetir");
+  };
+  const pagar = l => {
+    setDados(d => ({ ...d, lancamentos: d.lancamentos.map(x => (x.id === l.id ? { ...x, status: "pago", data: hoje() } : x)) }));
+    avisar("Conta paga", false, { nome: "Desfazer", fn: () => setDados(d => ({ ...d, lancamentos: d.lancamentos.map(x => (x.id === l.id ? l : x)) })) });
   };
   const excluirLanc = l => {
     setDados(d => ({ ...d, lancamentos: d.lancamentos.filter(x => x.id !== l.id) }));
@@ -235,15 +259,15 @@ export default function App() {
   if (ordem) {
     tela = <ServicoDetalhe ordem={ordem} dados={dados} voltar={() => history.back()}
       editar={() => abrirFolha("ordem", ordem)} mudarStatus={s => mudarStatus(ordem.id, s)}
-      novoLanc={ini => abrirFolha("lanc", ini)} editarLanc={editarLanc} receber={receber}
+      novoLanc={ini => abrirFolha("lanc", ini)} editarLanc={editarLanc} receber={receber} pagar={pagar}
       oficina={dados.oficina} quitar={(f, v) => quitar(ordem, f, v)} excluir={() => excluirOrdem(ordem)} pdf={(t, texto) => gerarPdf(t, ordem, null, texto)} gerando={gerando}
       addFotos={novas => { setDados(d => ({ ...d, ordens: d.ordens.map(o => (o.id === ordem.id ? { ...o, fotos: [...(o.fotos || []), ...novas] } : o)) })); avisar(novas.length > 1 ? `${novas.length} fotos adicionadas` : "Foto adicionada"); }} />;
   } else if (aba === "inicio") {
-    tela = <Inicio dados={dados} abrirOrdem={abrirOrdem} irPara={irPara} onAjustes={() => abrirFolha("ajustes")} onBackup={backup} />;
+    tela = <Inicio dados={dados} abrirOrdem={abrirOrdem} irPara={irPara} pagar={pagar} onAjustes={() => abrirFolha("ajustes")} onBackup={backup} />;
   } else if (aba === "servicos") {
     tela = <Servicos dados={dados} abrirOrdem={abrirOrdem} />;
   } else if (aba === "caixa") {
-    tela = <Caixa key={filtroCaixa} dados={dados} filtroInicial={filtroCaixa} abrirOrdem={abrirOrdem} editarLanc={editarLanc} receber={receber} />;
+    tela = <Caixa key={filtroCaixa} dados={dados} filtroInicial={filtroCaixa} abrirOrdem={abrirOrdem} editarLanc={editarLanc} receber={receber} pagar={pagar} />;
   } else {
     tela = <Resumo dados={dados} />;
   }
@@ -266,7 +290,7 @@ export default function App() {
           : { tipo: "lanc", inicial: { tipo: t, ordemId: ordem?.id ?? null } })} />
       )}
       {folha?.tipo === "lanc" && <FolhaLancamento key={folha.inicial?.id || "novo"} inicial={folha.inicial} ordens={dados.ordens} lancamentos={dados.lancamentos}
-        onRecibo={l => gerarPdf("recibo", dados.ordens.find(o => o.id === l.ordemId), l)} onSalvar={salvarLanc} onExcluir={excluirLanc} onFechar={fecharFolha} />}
+        onRecibo={l => gerarPdf("recibo", dados.ordens.find(o => o.id === l.ordemId), l)} fixas={dados.fixas} onSalvar={salvarLanc} onExcluir={excluirLanc} onPararFixa={pararFixa} onFechar={fecharFolha} />}
       {folha?.tipo === "receber" && <FolhaReceber lanc={folha.inicial} onEscolher={f => confirmarRecebido(folha.inicial, f)} onFechar={fecharFolha} />}
       {folha?.tipo === "ordem" && <FolhaOrdem inicial={folha.inicial} ordens={dados.ordens} onSalvar={salvarOrdem} onFechar={fecharFolha} />}
       {folha?.tipo === "ajustes" && <FolhaAjustes dados={dados} onMudar={p => { setDados(d => ({ ...d, ...p })); avisar("Ajustes salvos"); }} onBackup={backup} onRestaurar={restaurar} onDesfazer={desfazerRestauracao} onFechar={fecharFolha} />}

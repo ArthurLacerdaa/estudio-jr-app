@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Info, ChartColumn } from "lucide-react";
-import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from "recharts";
-import { doMes, serieMeses, porCategoria, porForma, resumosDoMes } from "../lib/calc";
+import { ComposedChart, BarChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from "recharts";
+import { doMes, serieMeses, porCategoria, porForma, resumosDoMes, faturamentoMeses, idadeAReceber } from "../lib/calc";
 import { brl, brlCurto, mesAtual, mudarMes, nomeMes } from "../lib/format";
 import { Vazio } from "../components/ui";
 
@@ -29,6 +29,10 @@ export default function Resumo({ dados }) {
   const m = doMes(dados, mes);
   const serie = serieMeses(dados, mes, 6);
   const frases = resumosDoMes(dados, mes);
+  const fat = faturamentoMeses(dados, mes, 6);
+  const fatMes = fat.at(-1);
+  const idade = idadeAReceber(dados);
+  const eixo = v => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : String(v));
 
   return (
     <div className="tela">
@@ -64,7 +68,7 @@ export default function Resumo({ dados }) {
             <ComposedChart data={serie} barGap={3} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
               <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#57544f", fontSize: 12 }} />
               <YAxis width={42} axisLine={false} tickLine={false} tick={{ fill: "#57544f", fontSize: 11 }} tickCount={4}
-                tickFormatter={v => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)} mil` : String(v))} />
+                tickFormatter={eixo} />
               <ReferenceLine y={0} stroke="#d9d4cc" />
               <Tooltip cursor={{ fill: "rgba(0,0,0,.04)" }} formatter={(v, n) => [brl(v), { entrou: "Entrou", saiu: "Saiu", lucro: "Lucro" }[n]]}
                 contentStyle={{ borderRadius: 12, border: "none", boxShadow: "0 6px 20px rgba(0,0,0,.12)", fontFamily: "Barlow" }} />
@@ -81,6 +85,32 @@ export default function Resumo({ dados }) {
         </div>
         <p className="suave" style={{ fontSize: 13, margin: "8px 0 0" }}>Toque numa coluna para ver os valores do mês.</p>
       </div>
+
+      <div className="secao"><h2>Serviços entregues</h2><span className="suave" style={{ fontSize: 13 }}>
+        <span className="verde">■</span> já pago &nbsp; <span className="ambar">■</span> falta receber</span></div>
+      <div className="card">
+        <p style={{ margin: "0 0 4px", lineHeight: 1.4 }}>{fatMes.faturado > 0
+          ? <>Em {nomeMes(mes).split(" ")[0].toLowerCase()}, os carros entregues somam <b>{brl(fatMes.faturado)}</b>{fatMes.falta > 0 ? <>, e ainda falta receber <b className="ambar">{brl(fatMes.falta)}</b>.</> : ", tudo já pago."}</>
+          : "Nenhum carro entregue neste mês."}</p>
+        <div className="grafico">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={fat} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+              <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#57544f", fontSize: 12 }} />
+              <YAxis width={42} axisLine={false} tickLine={false} tick={{ fill: "#57544f", fontSize: 11 }} tickCount={4} tickFormatter={eixo} />
+              <Tooltip cursor={{ fill: "rgba(0,0,0,.04)" }} formatter={(v, n) => [brl(v), n === "recebido" ? "Já pago" : "Falta receber"]}
+                contentStyle={{ borderRadius: 12, border: "none", boxShadow: "0 6px 20px rgba(0,0,0,.12)", fontFamily: "Barlow" }} />
+              <Bar dataKey="recebido" stackId="f" maxBarSize={26}>
+                {fat.map(s => <Cell key={s.mes} fill={s.mes === mes ? "#08773b" : "#9fd6b5"} />)}
+              </Bar>
+              <Bar dataKey="falta" stackId="f" radius={[5, 5, 0, 0]} maxBarSize={26}>
+                {fat.map(s => <Cell key={s.mes} fill={s.mes === mes ? "#d98b00" : "#f2d39a"} />)}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      <Categorias titulo="Há quanto tempo estão te devendo" itens={idade} classe="a" />
 
       <Categorias titulo="De onde veio o dinheiro" itens={porCategoria(m.lancamentos, "receita")} classe="r" />
       <Categorias titulo="Como recebeu" itens={porForma(m.lancamentos)} classe="r" />
