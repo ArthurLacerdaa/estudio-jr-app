@@ -29,16 +29,18 @@ export function FolhaNovo({ onEscolher, onFechar }) {
 }
 
 /* ---------- lançamento (receita ou gasto) ---------- */
-export function FolhaLancamento({ inicial, ordens, lancamentos = [], onSalvar, onExcluir, onRecibo, onFechar }) {
+export function FolhaLancamento({ inicial, ordens, lancamentos = [], fixas = [], onSalvar, onExcluir, onPararFixa, onRecibo, onFechar }) {
   const editando = !!inicial?.id;
   const [f, setF] = useState(() => ({
-    tipo: "receita", status: "recebido", data: hoje(), desc: "", ordemId: null, cats: null, forma: null,
-    ...inicial, valor: mostrarValor(inicial?.valor),
+    tipo: "receita", data: hoje(), desc: "", ordemId: null, cats: null, forma: null,
+    ...inicial, status: inicial?.status || (inicial?.tipo === "despesa" ? "pago" : "recebido"), valor: mostrarValor(inicial?.valor),
   }));
+  const [repetir, setRepetir] = useState(false);
+  const fixa = f.fixaId && fixas.find(x => x.id === f.fixaId);
   const set = (k, v) => setF(x => ({
     ...x, [k]: v,
-    // marcou "Já recebi" num pagamento com data futura: o dinheiro entrou hoje
-    ...(k === "status" && v === "recebido" && x.status === "pendente" ? { data: hoje() } : {}),
+    // marcou "Já recebi"/"Já paguei" numa conta com data futura: o dinheiro mexeu hoje
+    ...(k === "status" && v !== "pendente" && x.status === "pendente" ? { data: hoje() } : {}),
   }));
   const rec = f.tipo === "receita";
   const ordem = ordens.find(o => o.id === f.ordemId);
@@ -55,18 +57,19 @@ export function FolhaLancamento({ inicial, ordens, lancamentos = [], onSalvar, o
   const salvar = () => {
     onSalvar({
       id: f.id || novoId(), tipo: f.tipo, valor, data: f.data || hoje(), ordemId: f.ordemId || null, cats,
-      status: rec ? f.status : "pago",
+      status: rec ? f.status : (f.status === "pendente" ? "pendente" : "pago"),
+      fixaId: f.fixaId || null,
       forma: rec && f.status === "recebido" ? f.forma || null : null,
       desc: f.desc.trim() || (rec ? (ordem ? `Pagamento · ${ordem.carro}` : "Receita") : cats[0]),
-    });
+    }, !rec && repetir);
   };
 
   return (
     <Folha titulo={editando ? "Editar lançamento" : rec ? "Dinheiro que entrou" : "Novo gasto"} onFechar={onFechar}>
       {!editando && (
         <div className="tipo">
-          <button className={rec ? "on" : ""} onClick={() => setF(x => ({ ...x, tipo: "receita", cats: null }))}>Entrada</button>
-          <button className={!rec ? "on" : ""} onClick={() => setF(x => ({ ...x, tipo: "despesa", cats: null }))}>Gasto</button>
+          <button className={rec ? "on" : ""} onClick={() => setF(x => ({ ...x, tipo: "receita", cats: null, status: "recebido" }))}>Entrada</button>
+          <button className={!rec ? "on" : ""} onClick={() => setF(x => ({ ...x, tipo: "despesa", cats: null, status: "pago" }))}>Gasto</button>
         </div>
       )}
       <Campo rotulo="Valor"><CampoValor valor={f.valor} onMudar={v => set("valor", v)} autoFocus={!editando} cor={rec ? "var(--green)" : "var(--red-ink)"} /></Campo>
@@ -74,6 +77,12 @@ export function FolhaLancamento({ inicial, ordens, lancamentos = [], onSalvar, o
       {rec && (
         <Campo rotulo="Situação">
           <Opcoes valor={f.status} onMudar={v => set("status", v)} opcoes={[{ id: "recebido", nome: "Já recebi" }, { id: "pendente", nome: "Vou receber" }]} />
+        </Campo>
+      )}
+
+      {!rec && (
+        <Campo rotulo="Situação">
+          <Opcoes valor={f.status} onMudar={v => set("status", v)} opcoes={[{ id: "pago", nome: "Já paguei" }, { id: "pendente", nome: "Vou pagar" }]} />
         </Campo>
       )}
 
@@ -101,9 +110,18 @@ export function FolhaLancamento({ inicial, ordens, lancamentos = [], onSalvar, o
       <Campo rotulo="Descrição (opcional)">
         <input className="entrada" value={f.desc} onChange={e => set("desc", e.target.value)} placeholder={rec ? "Ex.: Sinal do serviço" : "Ex.: Tinta e verniz"} />
       </Campo>
-      <Campo rotulo={rec && f.status === "pendente" ? "Quando vai receber" : "Data"}>
+      <Campo rotulo={f.status === "pendente" ? (rec ? "Quando vai receber" : "Vence em") : "Data"}>
         <input className="entrada" type="date" value={f.data} onChange={e => set("data", e.target.value)} />
       </Campo>
+
+      {!rec && !fixa && (
+        <button type="button" className={"opcao-linha" + (repetir ? " on" : "")} onClick={() => setRepetir(!repetir)} style={{ marginBottom: 14 }}>
+          <span className="radio" /><span><b>Conta fixa: repetir todo mês</b><small>Aluguel, energia, ajudante… Todo mês aparece em "a pagar" no dia {Number(f.data.slice(8, 10))}</small></span>
+        </button>
+      )}
+      {fixa && (
+        <div className="aviso-ok">Conta fixa: aparece todo mês no dia {fixa.dia}. <button className="btn-texto" style={{ display: "inline", padding: 0 }} onClick={() => onPararFixa(fixa.id)}>Parar de repetir</button></div>
+      )}
 
       <button className="btn prim fixo" disabled={!valor} onClick={salvar}>Salvar</button>
       {editando && rec && inicial.status === "recebido" && inicial.ordemId && (
@@ -283,7 +301,7 @@ export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer
       </div>
       {temAnterior && <button className="btn" style={{ marginTop: 10 }} onClick={onDesfazer}><Undo2 size={18} />Desfazer a última restauração</button>}
       {uso != null && <p className="uso">Espaço usado no celular (dados e fotos): {(uso / 1048576).toFixed(1).replace(".", ",")} MB</p>}
-      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estúdio JR · versão 2.4</p>
+      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estúdio JR · versão 2.5</p>
     </Folha>
   );
 }

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Eye, EyeOff, Settings, ChevronRight, ShieldCheck, Wrench, CircleCheck } from "lucide-react";
+import { Eye, EyeOff, Settings, ChevronRight, ShieldCheck, Wrench, CircleCheck, MessageCircle } from "lucide-react";
 import logo from "../assets/logo.png";
-import { aReceber, doMes } from "../lib/calc";
-import { brl, mesAtual, nomeMes, fmtData, pct, hoje, somarDias } from "../lib/format";
+import { aReceber, doMes, fechamento, textoCobranca } from "../lib/calc";
+import { brl, mesAtual, nomeMes, fmtData, pct, hoje, somarDias, mesDe } from "../lib/format";
+import { abrirWhatsApp } from "../lib/share";
 import { Etiqueta } from "../components/ui";
 import { CapaOrdem } from "../components/fotos";
 import { SeloPrazo } from "./Servicos";
@@ -12,11 +13,13 @@ const saudacao = () => {
   return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 };
 
-export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup }) {
+export default function Inicio({ dados, abrirOrdem, irPara, pagar, onAjustes, onBackup }) {
   const [ver, setVer] = useState(() => localStorage.getItem("jr_ocultar") !== "1");
   const alternar = () => { localStorage.setItem("jr_ocultar", ver ? "1" : "0"); setVer(!ver); };
   const m = doMes(dados, mesAtual());
   const ar = aReceber(dados);
+  const fe = fechamento(dados);
+  const contasAgora = fe.aPagar.itens.filter(l => mesDe(l.data) <= mesAtual());
   // primeiro o que sai antes: prazo de entrega mais perto; sem prazo vai para o fim
   const naOficina = dados.ordens.filter(o => o.status !== "entregue")
     .sort((a, b) => (a.entrega || "9999").localeCompare(b.entrega || "9999") ||
@@ -46,6 +49,33 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
         <div className="barra"><i style={{ width: progresso + "%" }} /></div>
       </section>
 
+      {fe.contas > 0 && (
+        <>
+          <div className="secao"><h2>Contas do mês</h2><button onClick={() => irPara("caixa", "pagar")}>Ver contas</button></div>
+          <section className={"card receber contas" + (fe.falta > 0 ? "" : " zerado")}>
+            <span className="rot">{fe.falta > 0 ? "Falta entrar para pagar as contas" : "Contas do mês cobertas"}</span>
+            <div className={"num grande " + (fe.falta > 0 ? "ambar" : "verde")}>{v(Math.abs(fe.falta))}</div>
+            <span className="previsto">{fe.falta > 0
+              ? `Contas do mês: ${v(fe.contas)} · já entrou ${v(fe.entrou)}`
+              : `É o que sobra depois de pagar ${v(fe.contas)} em contas`}</span>
+            <div className="barra contas-barra"><i style={{ width: Math.min(100, pct(fe.entrou, fe.contas)) + "%" }} /></div>
+            {contasAgora.slice(0, 3).map(l => {
+              const atras = l.data < hoje();
+              return (
+                <div key={l.id} className="devedor-linha">
+                  <div className="devedor">
+                    <span className="info"><b>{l.desc}</b><small className={atras ? "vermelho" : ""}>{atras ? "venceu" : l.data === hoje() ? "vence hoje," : "vence"} {fmtData(l.data)}</small></span>
+                    <span className={"num " + (atras ? "vermelho" : "")}>{v(l.valor)}</span>
+                  </div>
+                  <button className="receber-btn pagar" onClick={() => pagar(l)} aria-label={`Marcar ${l.desc} como paga`}>Paguei</button>
+                </div>
+              );
+            })}
+            {contasAgora.length > 3 && <button className="btn-texto" onClick={() => irPara("caixa", "pagar")}>Mais {contasAgora.length - 3} {contasAgora.length - 3 === 1 ? "conta" : "contas"}</button>}
+          </section>
+        </>
+      )}
+
       {semBackup && (
         <div className="aviso" style={{ marginTop: 12 }}>
           <ShieldCheck size={20} style={{ flexShrink: 0 }} />
@@ -67,14 +97,20 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
           {ar.atrasado > 0 && <span className="tag atrasado">{v(ar.atrasado)} atrasado</span>}
         </div>
         {ar.itens.slice(0, 4).map(i => (
-          <button key={i.ordem ? "o" + i.ordem.id : "l" + i.lanc.id} className="devedor" onClick={() => (i.ordem ? abrirOrdem(i.ordem.id) : irPara("caixa", "receber"))}>
-            <span className="info">
-              <b>{i.ordem ? i.ordem.carro : i.lanc.desc}</b>
-              <small>{i.ordem?.cliente || "Sem cliente"}{i.vencimento ? ` · ${i.atrasado ? "venceu" : "vence"} ${fmtData(i.vencimento)}` : i.cobrar ? "" : " · previsto"}</small>
-            </span>
-            <span className={"num " + (i.atrasado ? "vermelho" : "")}>{v(i.valor)}</span>
-            <ChevronRight size={18} className="suave" />
-          </button>
+          <div key={i.ordem ? "o" + i.ordem.id : "l" + i.lanc.id} className="devedor-linha">
+            <button className="devedor" onClick={() => (i.ordem ? abrirOrdem(i.ordem.id) : irPara("caixa", "receber"))}>
+              <span className="info">
+                <b>{i.ordem ? i.ordem.carro : i.lanc.desc}</b>
+                <small>{i.ordem?.cliente || "Sem cliente"}{i.vencimento ? ` · ${i.atrasado ? "venceu" : "vence"} ${fmtData(i.vencimento)}` : i.cobrar ? "" : " · previsto"}</small>
+              </span>
+              <span className={"num " + (i.atrasado ? "vermelho" : "")}>{v(i.valor)}</span>
+              <ChevronRight size={18} className="suave" />
+            </button>
+            {i.cobrar && i.ordem?.fone && (
+              <button className="zap-btn" onClick={() => abrirWhatsApp(i.ordem.fone, textoCobranca(i.ordem, dados.oficina, i.valor, i.vencimento))}
+                aria-label={`Cobrar ${i.ordem.cliente || i.ordem.carro} no WhatsApp`}><MessageCircle size={19} /></button>
+            )}
+          </div>
         ))}
       </section>
 

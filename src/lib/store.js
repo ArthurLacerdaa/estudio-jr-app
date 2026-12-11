@@ -7,6 +7,7 @@ import { hoje } from "./format";
   ordens:       cada carro que entra na oficina (ordem de serviço)
   lancamentos:  todo dinheiro que entra ou sai; pode estar ligado a uma ordem
   meta:         meta de faturamento do mês
+  fixas:        contas que repetem todo mês (aluguel, energia…); viram um gasto "a pagar" quando o mês vira
   oficina:      dados que aparecem no orçamento e no recibo em PDF
 
   As chaves antigas (jr_trans_v4, jr_projs_v4, jr_meta_v4) NUNCA são apagadas:
@@ -31,6 +32,7 @@ const vazio = () => ({
   versao: 5,
   ordens: [],
   lancamentos: [],
+  fixas: [],
   meta: 15000,
   proxNumero: 1,
   oficina: { nome: "Estúdio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "", assinatura: "", pix: "", garantia: "" },
@@ -57,7 +59,8 @@ const normalizarLanc = ({ cat, projetoId, ...t }) => ({
   desc: t.desc || "",
   // valor salvo como texto ("420,50") por versões antigas: recupera em vez de zerar
   valor: typeof t.valor === "number" ? t.valor : Number(String(t.valor ?? "").replace(/\./g, "").replace(",", ".")) || 0,
-  status: t.tipo === "despesa" ? "pago" : (t.status === "pendente" ? "pendente" : "recebido"),
+  // gasto "pendente" = conta a pagar, com o vencimento em "data"
+  status: t.status === "pendente" ? "pendente" : t.tipo === "despesa" ? "pago" : "recebido",
   ordemId: t.ordemId ?? projetoId ?? null,
   forma: t.forma ?? null,
 });
@@ -139,6 +142,21 @@ function salvar(d) {
   } catch {
     return false; // memória cheia (normalmente por excesso de fotos)
   }
+}
+
+// Contas fixas: cria a conta "a pagar" do mês atual uma vez só (apagar a do mês não faz ela voltar)
+export function gerarFixas(d) {
+  const mes = hoje().slice(0, 7);
+  const novas = [];
+  const fixas = (d.fixas || []).map(f => {
+    if (!f.ultimoMes || f.ultimoMes >= mes) return f;
+    const [a, m] = mes.split("-").map(Number);
+    const dia = Math.min(f.dia || 1, new Date(a, m, 0).getDate());
+    novas.push({ id: novoId(), tipo: "despesa", status: "pendente", data: `${mes}-${String(dia).padStart(2, "0")}`,
+      valor: f.valor, cats: f.cats, desc: f.desc, ordemId: null, forma: null, fixaId: f.id });
+    return { ...f, ultimoMes: mes };
+  });
+  return novas.length ? { ...d, fixas, lancamentos: [...novas, ...d.lancamentos] } : d;
 }
 
 let seq = 0;
