@@ -55,7 +55,8 @@ const normalizarLanc = ({ cat, projetoId, ...t }) => ({
   tipo: t.tipo === "despesa" ? "despesa" : "receita",
   cats: Array.isArray(t.cats) && t.cats.length ? t.cats : [cat || "Outros"],
   desc: t.desc || "",
-  valor: Number(t.valor) || 0,
+  // valor salvo como texto ("420,50") por versões antigas: recupera em vez de zerar
+  valor: typeof t.valor === "number" ? t.valor : Number(String(t.valor ?? "").replace(/\./g, "").replace(",", ".")) || 0,
   status: t.tipo === "despesa" ? "pago" : (t.status === "pendente" ? "pendente" : "recebido"),
   ordemId: t.ordemId ?? projetoId ?? null,
   forma: t.forma ?? null,

@@ -109,7 +109,7 @@ export function FolhaLancamento({ inicial, ordens, lancamentos = [], onSalvar, o
       {editando && rec && inicial.status === "recebido" && inicial.ordemId && (
         <button className="btn" style={{ marginTop: 10 }} onClick={() => onRecibo(inicial)}><Receipt size={18} />Recibo deste pagamento</button>
       )}
-      {editando && <button className="btn perigo" style={{ marginTop: 10 }} onClick={() => onExcluir(f)}><Trash2 size={18} />Excluir lançamento</button>}
+      {editando && <button className="btn perigo" style={{ marginTop: 10 }} onClick={() => onExcluir(inicial)}><Trash2 size={18} />Excluir lançamento</button>}
     </Folha>
   );
 }
@@ -133,6 +133,7 @@ export function FolhaOrdem({ inicial, ordens = [], onSalvar, onFechar }) {
   });
   const somaItens = somar(f.itens);
   const [pagamento, setPagamento] = useState("entrega");
+  const [formaPag, setFormaPag] = useState("pix");
   const originais = useRef(new Set((inicial?.fotos || []).map(x => x.id)));
   // fechar sem salvar: apaga as fotos novas; salvar: apaga as que foram tiradas
   const salvou = useRef(false);
@@ -168,7 +169,7 @@ export function FolhaOrdem({ inicial, ordens = [], onSalvar, onFechar }) {
     const novos = [];
     if (!editando && valor && pagamento !== "entrega") {
       const v = pagamento === "sinal" ? Math.round(valor * 50) / 100 : valor;
-      novos.push({ id: novoId(), tipo: "receita", status: "recebido", data: hoje(), valor: v, cats: ordem.servicos, ordemId: ordem.id,
+      novos.push({ id: novoId(), tipo: "receita", status: "recebido", data: hoje(), valor: v, forma: formaPag, cats: ordem.servicos, ordemId: ordem.id,
         desc: pagamento === "sinal" ? `Sinal 50% · ${ordem.carro}` : `Pagamento · ${ordem.carro}` });
     }
     onSalvar(ordem, novos);
@@ -220,6 +221,7 @@ export function FolhaOrdem({ inicial, ordens = [], onSalvar, onFechar }) {
               <span className="radio" /><span><b>{t}</b><small>{s}</small></span>
             </button>
           ))}
+          {pagamento !== "entrega" && <div style={{ marginTop: 8 }}><Opcoes valor={formaPag} opcoes={FORMAS} onMudar={setFormaPag} /></div>}
         </Campo>
       )}
 
@@ -281,7 +283,21 @@ export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer
       </div>
       {temAnterior && <button className="btn" style={{ marginTop: 10 }} onClick={onDesfazer}><Undo2 size={18} />Desfazer a última restauração</button>}
       {uso != null && <p className="uso">Espaço usado no celular (dados e fotos): {(uso / 1048576).toFixed(1).replace(".", ",")} MB</p>}
-      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estúdio JR · versão 2.3</p>
+      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estúdio JR · versão 2.4</p>
+    </Folha>
+  );
+}
+
+/* ---------- "Recebi": pergunta como o dinheiro entrou ---------- */
+export function FolhaReceber({ lanc, onEscolher, onFechar }) {
+  return (
+    <Folha titulo="Como recebeu?" onFechar={onFechar}>
+      <div className="pergunta" style={{ marginTop: 0 }}>
+        <b>{lanc.desc || "Pagamento"} · {brl(lanc.valor)}</b>
+        <div className="opcoes-pag">
+          {FORMAS.map(f => <button key={f.id} onClick={() => onEscolher(f.id)}>{f.nome}</button>)}
+        </div>
+      </div>
     </Folha>
   );
 }
