@@ -1,185 +1,98 @@
-Estúdio JR Financeiro
+# Estúdio JR
 
-Aplicativo de gestão de uma oficina de pintura e funilaria: serviços por carro, o que falta receber, caixa do mês, resumos automáticos e orçamento e recibo em PDF para mandar ao cliente.
+App de gestão para uma oficina de pintura e funilaria, feito para o dia a dia de quem trabalha na oficina e não quer planilha: cada carro que entra vira um serviço, o dinheiro que entra e sai fica no caixa, e o app mostra o que falta receber, o que falta pagar e como o mês está indo.
 
-O projeto funciona como uma PWA (Progressive Web App), podendo ser utilizado diretamente no navegador ou instalado em dispositivos Android.
+Funciona sem internet e sem servidor: os dados ficam no próprio celular. Roda como app Android (Capacitor) ou no navegador.
 
----
+## O que o app faz
 
-Funcionalidades
+**Serviços (um por carro)**
+- Carro, placa, cliente e WhatsApp; ao digitar a placa ou o nome, completa com os dados de serviços anteriores
+- Itens do orçamento, valor combinado e situação: aguardando, em andamento, pronto, entregue
+- Fotos de antes, durante e depois, com comparação antes × depois
+- Orçamento e recibo em PDF com a logo e a assinatura da oficina, para mandar ao cliente
+- Mensagens prontas de WhatsApp: orçamento, carro pronto, lembrete de pagamento
+- Ficha do cliente: serviços, carros, quanto já pagou e quanto deve
 
-- Serviços por carro: cliente, WhatsApp, fotos de antes e depois, situação, valor, pagamentos, gastos e lucro
-- "A receber" em destaque, com pagamentos atrasados
-- Controle de receitas e despesas, mês a mês
-- Resumo do mês com frases automáticas e gráfico dos últimos 6 meses
-- Orçamento e recibo em PDF com a logo da oficina
-- Cópia de segurança e restauração, com lembrete a cada 2 semanas
-- Persistência de dados local
-- Instalação como aplicativo mobile
-- Compatível com Android via Capacitor
+**Dinheiro**
+- Entradas com forma de pagamento (Pix, dinheiro, cartão) e gastos por categoria
+- A receber, agrupado por prazo (atrasados, vencem hoje, próximos 7 dias), com cobrança pelo WhatsApp
+- Ao entregar o carro sem receber, combina a data de pagamento (7, 15, 30 dias ou outra data)
+- Contas a pagar com vencimento e contas fixas que se repetem todo mês (aluguel, energia, ajudante)
+- "Contas do mês": quanto ainda falta entrar para pagar as contas
+- Meta de faturamento do mês
 
----
+**Resumo**
+- Frases automáticas sobre o mês, comparando com o mesmo período do mês anterior
+- Gráfico de 6 meses: entrou, saiu e linha de lucro
+- Serviços entregues: quanto já foi pago e quanto falta receber
+- Há quanto tempo estão devendo, por faixa de atraso
+- De onde veio o dinheiro, como foi recebido e para onde foi
 
-Tecnologias Utilizadas
+**Proteção dos dados**
+- Cópia automática em `Documentos/EstudioJR` sempre que o app vai para o fundo (só no Android)
+- Cópia manual para guardar no Drive ou mandar pelo WhatsApp, com lembrete semanal
+- Restauração da cópia, com opção de desfazer
+- Desfazer nas ações do dia a dia (excluir, receber, pagar)
 
-- React
-- JavaScript
-- HTML
-- CSS
-- Node.js
-- Capacitor
-- PWA
+## Tecnologias
 
----
+- React 18 + Vite
+- Capacitor 6 (Android): Filesystem, Share e App
+- Recharts para os gráficos e jsPDF para os PDFs
+- Dados em `localStorage`; fotos em IndexedDB
 
-Executando o Projeto
+## Rodando no computador
 
-Instalação
-
+```bash
 npm install
-
----
-
-Desenvolvimento Local
-
 npm run dev
+```
 
-Após iniciar o servidor, abra o projeto no navegador.
+Abra o endereço que o Vite mostrar. Para ver o app preenchido com dados fictícios, acrescente `?demo` ao endereço (só no modo de desenvolvimento). Para simular o celular, use o modo de dispositivo do navegador (F12 → ícone de celular).
 
-Para testar em modo mobile:
+## Gerando o APK
 
-1. Pressione "F12"
-2. Clique em Toggle Device Toolbar
-3. Escolha um dispositivo mobile
+Requisitos: Node.js, Android Studio (SDK e Java 17).
 
----
+```bash
+npm run cap:sync
+cd android
+./gradlew assembleRelease
+```
 
-Build de Produção
+O APK sai em `android/app/build/outputs/apk/release/app-release.apk`.
 
-npm run build
-npm run preview
+**Assinatura:** a chave de release fica fora do projeto, em `~/.gradle/gradle.properties`:
 
----
+```properties
+ESTUDIOJR_STORE_FILE=C:/caminho/para/a/chave.jks
+ESTUDIOJR_STORE_PASSWORD=...
+ESTUDIOJR_KEY_ALIAS=...
+ESTUDIOJR_KEY_PASSWORD=...
+```
 
-Executando no Celular
+Sem essas linhas, o APK de release sai sem assinatura. Use sempre a mesma chave: só assim uma versão nova instala por cima da anterior sem perder os dados. A chave e as senhas nunca vão para o git.
 
-Opção 1 — PWA com Link Público (Ngrok)
+## Onde ficam os dados
 
-Permite acessar o aplicativo de qualquer rede, incluindo 4G.
+Tudo fica no celular, dentro do app. Os dados se perdem se o app for desinstalado ou se os dados dele forem apagados nas configurações do Android. Por isso:
 
-1. Gere o build
+- a cópia automática em `Documentos/EstudioJR` continua lá mesmo depois de desinstalar o app. Depois de reinstalar, use **Restaurar** e escolha o arquivo nessa pasta;
+- para ter uma cópia fora do celular, use **Ajustes → Fazer cópia → Salvar no Drive**.
 
-npm run build
-npm run preview
+## Estrutura
 
-2. Inicie o túnel
-
-Em outro terminal:
-
-npm run tunnel
-
-3. Abra no celular
-
-O terminal exibirá um link semelhante a:
-
-https://xxxx.ngrok-free.app
-
-Abra o link no Chrome do celular.
-
-Se aparecer a tela do ngrok, clique em:
-
-Visit Site
-
-4. Instale o aplicativo
-
-No Chrome:
-
-Menu (⋮) → Adicionar à tela inicial
-
----
-
-Opção 2 — Rede Local (Mesmo Wi-Fi)
-
-1. Execute:
-
-npm run build
-npm run preview
-
-2. No celular, abra o endereço "Network" exibido no terminal.
-
-Exemplo:
-
-http://192.168.1.10:4173
-
-3. Adicione à tela inicial.
-
----
-
-Opção 3 — APK Android
-
-Requisitos
-
-- Node.js
-- Android Studio
-- SDK Android
-- Java 17
-
----
-
-1. Gerar build
-
-npm install
-npm run build
-npx cap sync
-
----
-
-2. Abrir no Android Studio
-
-npx cap open android
-
----
-
-3. Gerar APK
-
-No Android Studio:
-
-Build → Build Bundle(s) / APK(s) → Build APK(s)
-
-O APK será gerado em:
-
-android/app/build/outputs/apk/debug/app-debug.apk
-
----
-
-4. Instalar no celular
-
-Transfira o APK para o dispositivo e realize a instalação.
-
-Pode ser necessário habilitar:
-
-Instalar apps desconhecidos
-
-nas configurações do Android.
-
----
-
-Persistência de Dados
-
-Os dados da aplicação são armazenados utilizando:
-
-localStorage
-
-As informações permanecem salvas até que:
-
-- o aplicativo seja desinstalado;
-- os dados do navegador sejam apagados;
-- o armazenamento local seja limpo.
-
----
-
-Repositório
-
-GitHub:
-
-https://github.com/ArthurLacerdaa/estudio-jr-app
+```
+src/
+  App.jsx            navegação, folhas (formulários) e ações
+  screens/           Início, Serviços, detalhe do serviço, Caixa, Resumo
+  components/        formulários, fotos, assinatura, peças da interface
+  lib/
+    calc.js          contas: a receber, a pagar, resumo do mês, gráficos
+    store.js         formato dos dados, migração de versões antigas, contas fixas
+    copiaAuto.js     cópia automática em Documentos/EstudioJR
+    pdf.js           orçamento e recibo
+    demo.js          dados fictícios para testar
+android/             projeto Android (Capacitor)
+```
