@@ -33,7 +33,7 @@ const vazio = () => ({
   lancamentos: [],
   meta: 15000,
   proxNumero: 1,
-  oficina: { nome: "Estudio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "" },
+  oficina: { nome: "Estudio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "", assinatura: "" },
   ultimoBackup: null,
 });
 

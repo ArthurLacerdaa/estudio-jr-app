@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import logoUrl from "../assets/logo.png";
-import { brl, fmtDataLonga, fmtData, fmtFone, hoje } from "./format";
-import { resumoOrdem } from "./calc";
+import { brl, fmtDataLonga, fmtData, fmtFone, hoje, somarDias } from "./format";
+import { nomeForma, resumoOrdem } from "./calc";
 
 const VERMELHO = [225, 6, 0];
 const ESCURO = [20, 20, 20];
@@ -19,7 +19,12 @@ async function logoJpeg() {
   const ctx = c.getContext("2d");
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(img, 0, 0, c.width, c.height);
-  logoCache = { data: c.toDataURL("image/jpeg", 0.9), ratio: c.height / c.width };
+  const data = c.toDataURL("image/jpeg", 0.9);
+  // versão quase transparente para a marca d'água (funciona em qualquer leitor de PDF)
+  // fundo transparente: fica por cima do texto sem cobrir nada
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.globalAlpha = 0.045; ctx.drawImage(img, 0, 0, c.width, c.height); ctx.globalAlpha = 1;
+  logoCache = { data, fraca: c.toDataURL("image/png"), ratio: c.height / c.width };
   return logoCache;
 }
 
@@ -53,174 +58,285 @@ export function porExtenso(valor) {
   return p.join(" e ") || "zero reais";
 }
 
-/* ---------- layout ---------- */
-async function cabecalho(doc, oficina, titulo, numero) {
-  const L = 18, W = 210 - 36;
-  const logo = await logoJpeg().catch(() => null);
-  if (logo) doc.addImage(logo.data, "JPEG", L, 14, 34, 34 * logo.ratio);
-  // o nome já está na logo; ao lado ficam só os contatos preenchidos nos ajustes
-  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...CINZA);
-  const linhas = [oficina.telefone && fmtFone(oficina.telefone), oficina.documento, oficina.endereco].filter(Boolean);
-  if (!logo) linhas.unshift(oficina.nome || "Estudio JR");
-  linhas.forEach((t, i) => doc.text(doc.splitTextToSize(t, 70)[0], L + 40, 22 + i * 5));
+/* ---------- papel timbrado ---------- */
+// A4: 210 x 297 mm. O conteúdo corre entre TOPO_CONT e LIMITE; o timbre é
+// desenhado no fim em todas as páginas (cabeçalho, rodapé e marca d'água).
+const M = 18, W = 174, DIR = M + W;
+const TOPO_CONT = 52, LIMITE = 244, Y_ASSINA = 265;
+const CLARO = [247, 246, 243];
+const pdfTxt = s => String(s ?? "").replace(/ /g, " "); // jsPDF não desenha o espaço fixo
 
-  doc.setTextColor(...VERMELHO); doc.setFont("helvetica", "bold"); doc.setFontSize(20);
-  doc.text(titulo, L + W, 23, { align: "right" });
-  doc.setTextColor(...CINZA); doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
-  doc.text(`Nº ${numero}`, L + W, 29, { align: "right" });
-  doc.text(fmtDataLonga(hoje()), L + W, 34, { align: "right" });
+function timbre(doc, oficina, logo) {
+  const total = doc.getNumberOfPages();
+  for (let p = 1; p <= total; p++) {
+    doc.setPage(p);
+    // marca d'água com a logo, bem clara
+    if (logo) {
+      const lw = 120;
+      doc.addImage(logo.fraca, "PNG", (210 - lw) / 2, 150 - (lw * logo.ratio) / 2, lw, lw * logo.ratio);
+    }
+    // faixa vermelha no topo
+    doc.setFillColor(...VERMELHO); doc.rect(0, 0, 210, 3.2, "F");
+    doc.setFillColor(...ESCURO); doc.rect(0, 3.2, 210, 0.8, "F");
+    // logo + nome
+    let xNome = M;
+    if (logo) { doc.addImage(logo.data, "JPEG", M, 10, 28, 28 * logo.ratio); xNome = M + 33; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.setTextColor(...ESCURO);
+    doc.text(pdfTxt(oficina.nome || "Estudio JR"), xNome, 20);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...VERMELHO);
+    doc.text(pdfTxt((oficina.subtitulo || "Pintura & Funilaria").toUpperCase()), xNome, 25.5, { charSpace: 0.6 });
+    // contatos à direita
+    doc.setFontSize(8.5); doc.setTextColor(...CINZA);
+    const contatos = [
+      oficina.telefone && `Tel./WhatsApp: ${fmtFone(oficina.telefone)}`,
+      oficina.documento && `CNPJ/CPF: ${oficina.documento}`,
+      ...(oficina.endereco ? doc.splitTextToSize(oficina.endereco, 72) : []),
+    ].filter(Boolean);
+    contatos.slice(0, 5).forEach((t, i) => doc.text(pdfTxt(t), DIR, 14 + i * 4.3, { align: "right" }));
+    // linha do cabeçalho
+    doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.line(M, 40, DIR, 40);
+    doc.setDrawColor(...VERMELHO); doc.setLineWidth(1.1); doc.line(M, 40, M + 26, 40);
+    // rodapé
+    doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.line(M, 281, DIR, 281);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.8); doc.setTextColor(...CINZA);
+    const rod = [oficina.nome || "Estudio JR", oficina.endereco, oficina.telefone && fmtFone(oficina.telefone)].filter(Boolean).join("  •  ");
+    doc.text(pdfTxt(doc.splitTextToSize(rod, 140)[0]), M, 286);
+    doc.text(`Página ${p} de ${total}`, DIR, 286, { align: "right" });
+    doc.setFillColor(...ESCURO); doc.rect(0, 293, 210, 0.8, "F");
+    doc.setFillColor(...VERMELHO); doc.rect(0, 293.8, 210, 3.2, "F");
+  }
+}
 
-  doc.setDrawColor(...VERMELHO); doc.setLineWidth(0.8);
-  doc.line(L, 52, L + W, 52);
-  return 62;
+// próxima linha não cabe: nova página
+function caber(doc, y, altura) {
+  if (y + altura <= LIMITE) return y;
+  doc.addPage();
+  return TOPO_CONT;
+}
+
+function rotulo(doc, txt, x, y, opts) {
+  doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(...CINZA);
+  doc.text(txt.toUpperCase(), x, y, { charSpace: 0.4, ...opts });
+}
+function valorTxt(doc, txt, x, y, larg, opts) {
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(...ESCURO);
+  doc.text(pdfTxt(doc.splitTextToSize(String(txt || "—"), larg)[0]), x, y, opts);
+}
+
+// título do documento + quadro com número e datas
+function titulo(doc, nome, linhas) {
+  let y = 52;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(24); doc.setTextColor(...ESCURO);
+  doc.text(nome, M, y + 9, { charSpace: 0.8 });
+  const larg = 30 * linhas.length;
+  const x0 = DIR - larg;
+  doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.roundedRect(x0, y, larg, 14, 2, 2, "S");
+  linhas.forEach(([r, v], i) => {
+    const x = x0 + i * 30 + 4;
+    if (i) doc.line(x - 4, y + 2.5, x - 4, y + 11.5);
+    rotulo(doc, r, x, y + 5.2);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...(i === 0 ? VERMELHO : ESCURO));
+    doc.text(v, x, y + 10.8);
+  });
+  return y + 22;
 }
 
 function blocoCliente(doc, y, ordem) {
-  const L = 18, W = 174;
-  doc.setFillColor(247, 246, 244); doc.roundedRect(L, y, W, 24, 3, 3, "F");
-  const col = (rot, val, x) => {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...CINZA);
-    doc.text(rot.toUpperCase(), x, y + 8);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...ESCURO);
-    doc.text(doc.splitTextToSize(val || "—", 52)[0], x, y + 15);
+  doc.setFillColor(...CLARO); doc.roundedRect(M, y, W, 27, 2.5, 2.5, "F");
+  doc.setFillColor(...VERMELHO); doc.rect(M, y, 1.4, 27, "F");
+  const c1 = M + 7, c2 = M + 95;
+  rotulo(doc, "Cliente", c1, y + 7); valorTxt(doc, ordem.cliente, c1, y + 12.5, 82);
+  rotulo(doc, "Telefone", c2, y + 7); valorTxt(doc, fmtFone(ordem.fone), c2, y + 12.5, 70);
+  rotulo(doc, "Veículo", c1, y + 19); valorTxt(doc, ordem.carro, c1, y + 24.2, 82);
+  rotulo(doc, "Serviços", c2, y + 19);
+  valorTxt(doc, ordem.servicos?.length ? new Intl.ListFormat("pt-BR").format(ordem.servicos) : "", c2, y + 24.2, 70);
+  return y + 35;
+}
+
+function secao(doc, y, txt) {
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...VERMELHO);
+  doc.text(txt.toUpperCase(), M, y, { charSpace: 0.6 });
+  return y + 5.5;
+}
+
+// tabela: colunas [{ titulo, larg, alinhar }]; linhas: arrays de texto
+function tabela(doc, y, colunas, linhas) {
+  const cab = () => {
+    doc.setFillColor(...ESCURO); doc.rect(M, y, W, 8, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
+    let x = M;
+    colunas.forEach(c => {
+      doc.text(c.titulo.toUpperCase(), c.alinhar === "right" ? x + c.larg - 3 : x + 3, y + 5.3, { align: c.alinhar || "left", charSpace: 0.4 });
+      x += c.larg;
+    });
+    y += 8;
   };
-  col("Cliente", ordem.cliente, L + 6);
-  col("Telefone", fmtFone(ordem.fone), L + 64);
-  col("Veículo", ordem.carro, L + 118);
-  return y + 34;
+  cab();
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+  linhas.forEach((ln, i) => {
+    const partes = ln.map((t, j) => doc.splitTextToSize(pdfTxt(t), colunas[j].larg - 6));
+    const alt = Math.max(...partes.map(p => p.length)) * 4.6 + 3.6;
+    const ny = caber(doc, y, alt);
+    if (ny !== y) { y = ny; cab(); doc.setFont("helvetica", "normal"); doc.setFontSize(10); }
+    if (i % 2) { doc.setFillColor(...CLARO); doc.rect(M, y, W, alt, "F"); }
+    let x = M;
+    partes.forEach((p, j) => {
+      const c = colunas[j];
+      doc.setTextColor(...(c.suave ? CINZA : ESCURO));
+      doc.text(p, c.alinhar === "right" ? x + c.larg - 3 : x + 3, y + 5.2, { align: c.alinhar || "left" });
+      x += c.larg;
+    });
+    y += alt;
+    doc.setDrawColor(...LINHA); doc.setLineWidth(0.2); doc.line(M, y, DIR, y);
+  });
+  return y;
 }
 
-function rodape(doc, oficina, texto) {
-  doc.setDrawColor(...LINHA); doc.setLineWidth(0.3);
-  doc.line(18, 280, 192, 280);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...CINZA);
-  doc.text(texto, 18, 286);
-  doc.text(oficina.nome || "Estudio JR", 192, 286, { align: "right" });
+// faixa escura com o total + valor por extenso
+function total(doc, y, rot, valor) {
+  y = caber(doc, y, 22);
+  const x0 = M + W / 2;
+  doc.setFillColor(...ESCURO); doc.roundedRect(x0, y, W / 2, 13, 2, 2, "F");
+  doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
+  doc.text(rot.toUpperCase(), x0 + 5, y + 8.2, { charSpace: 0.5 });
+  doc.setFontSize(15); doc.text(pdfTxt(brl(valor)), DIR - 5, y + 8.8, { align: "right" });
+  doc.setFont("helvetica", "italic"); doc.setFontSize(8.5); doc.setTextColor(...CINZA);
+  const ext = doc.splitTextToSize(`(${porExtenso(valor)})`, W / 2);
+  doc.text(ext, DIR, y + 18, { align: "right" });
+  return y + 18 + ext.length * 4 + 4;
 }
 
-function assinatura(doc, y, nome) {
-  doc.setDrawColor(...ESCURO); doc.setLineWidth(0.3);
-  doc.line(65, y, 145, y);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...CINZA);
-  doc.text(nome, 105, y + 5, { align: "center" });
+async function imagemAssinatura(url) {
+  if (!url) return null;
+  const img = new Image(); img.src = url;
+  await img.decode().catch(() => null);
+  return img.width ? { data: url, ratio: img.height / img.width } : null;
 }
 
-const numeroDe = ordem => (ordem.numero ? "OS " + String(ordem.numero).padStart(4, "0") : String(ordem.id).slice(-6));
+// nomes: [nome, legenda, assinatura?]
+function assinaturas(doc, y, nomes) {
+  if (y > Y_ASSINA - 14) doc.addPage();
+  const larg = nomes.length === 1 ? 80 : 70;
+  const xs = nomes.length === 1 ? [105] : [M + 40, DIR - 40];
+  nomes.forEach(([nome, sub, ass], i) => {
+    if (ass) {
+      // assinatura cadastrada nos ajustes, apoiada na linha
+      let w = Math.min(larg - 10, 58), h = w * ass.ratio;
+      if (h > 20) { h = 20; w = h / ass.ratio; }
+      doc.addImage(ass.data, "PNG", xs[i] - w / 2, Y_ASSINA - h + 2.5, w, h);
+    }
+    doc.setDrawColor(...ESCURO); doc.setLineWidth(0.3);
+    doc.line(xs[i] - larg / 2, Y_ASSINA, xs[i] + larg / 2, Y_ASSINA);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(...ESCURO);
+    doc.text(pdfTxt(nome), xs[i], Y_ASSINA + 5, { align: "center" });
+    if (sub) { doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...CINZA); doc.text(pdfTxt(sub), xs[i], Y_ASSINA + 9.5, { align: "center" }); }
+  });
+}
 
-// Se o próximo bloco não cabe acima da assinatura, continua em outra página
-const LIMITE = 238;
-function caber(doc, y, altura, oficina, rodapeTxt) {
-  if (y + altura <= LIMITE) return y;
-  rodape(doc, oficina, rodapeTxt);
-  doc.addPage();
-  return 22;
-}
-// a assinatura fica no fim da última página
-function fechar(doc, y, oficina, rodapeTxt) {
-  if (y > LIMITE) { rodape(doc, oficina, rodapeTxt); doc.addPage(); }
-  assinatura(doc, 250, oficina.nome || "Estudio JR");
-  rodape(doc, oficina, rodapeTxt);
-}
+const numeroDe = ordem => (ordem.numero ? String(ordem.numero).padStart(4, "0") : String(ordem.id).slice(-6));
 const nomeArquivo = (tipo, ordem) =>
   `${tipo}-${(ordem.carro || "servico").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.pdf`;
 
+/* ---------- orçamento ---------- */
 export async function gerarOrcamento(ordem, oficina) {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
-  let y = await cabecalho(doc, oficina, "ORÇAMENTO", numeroDe(ordem));
+  const logo = await logoJpeg().catch(() => null);
+  const nomeOf = oficina.nome || "Estudio JR";
+  let y = titulo(doc, "ORÇAMENTO", [["Nº OS", numeroDe(ordem)], ["Emissão", fmtData(hoje())], ["Válido até", fmtData(somarDias(hoje(), 15))]]);
   y = blocoCliente(doc, y, ordem);
 
-  const RODAPE = "Obrigado pela preferência!";
-  const itens = (ordem.itens || []).filter(i => i.desc);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...ESCURO);
-  if (itens.length) {
-    doc.text("Item", 18, y); doc.text("Valor", 192, y, { align: "right" }); y += 3;
-    doc.setDrawColor(...ESCURO); doc.setLineWidth(0.4); doc.line(18, y, 192, y); y += 6;
-    doc.setFont("helvetica", "normal");
-    itens.forEach(i => {
-      const linhas = doc.splitTextToSize(i.desc, 140);
-      y = caber(doc, y, linhas.length * 5 + 4, oficina, RODAPE);
-      doc.setTextColor(...ESCURO); doc.text(linhas, 18, y);
-      doc.text(i.valor ? brl(i.valor) : "—", 192, y, { align: "right" });
-      y += linhas.length * 5;
-      doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.line(18, y - 2, 192, y - 2); y += 4;
-    });
-    if (ordem.servicos?.length) {
-      doc.setFontSize(9.5); doc.setTextColor(...CINZA);
-      doc.text(`Serviços: ${new Intl.ListFormat("pt-BR").format(ordem.servicos)}.`, 18, y + 1); y += 6;
-    }
-  } else {
-    doc.text("Serviços", 18, y); y += 7;
-    const servicos = ordem.servicos?.length ? ordem.servicos : ["Serviço"];
-    doc.setFont("helvetica", "normal"); doc.setFontSize(11);
-    servicos.forEach(s => {
-      doc.setFillColor(...VERMELHO); doc.circle(20, y - 1.3, 0.9, "F");
-      doc.text(s, 24, y); y += 6.5;
-    });
-  }
   if (ordem.descricao) {
-    y += 2;
-    doc.setFontSize(10); doc.setTextColor(...CINZA);
-    for (const l of doc.splitTextToSize(ordem.descricao, 174)) { y = caber(doc, y, 5, oficina, RODAPE); doc.text(l, 18, y); y += 5; }
+    y = secao(doc, y, "Descrição do serviço");
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...ESCURO);
+    for (const l of doc.splitTextToSize(pdfTxt(ordem.descricao), W)) { y = caber(doc, y, 5); doc.text(l, M, y); y += 5; }
+    y += 5;
   }
-  y += 8;
-  y = caber(doc, y, 32, oficina, RODAPE);
-  doc.setFillColor(...ESCURO); doc.roundedRect(18, y, 174, 20, 3, 3, "F");
-  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "normal"); doc.setFontSize(10);
-  doc.text("VALOR TOTAL", 24, y + 12.5);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(18);
-  doc.text(ordem.valor ? brl(ordem.valor) : "A combinar", 186, y + 13, { align: "right" });
-  y += 30;
 
-  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...CINZA);
-  const notas = ["Orçamento válido por 15 dias.", "Valores sujeitos a alteração caso sejam encontrados danos ocultos durante o serviço."];
-  if (ordem.entrega) notas.unshift(`Previsão de entrega: ${fmtDataLonga(ordem.entrega)}.`);
-  notas.forEach(n => { y = caber(doc, y, 5.5, oficina, RODAPE); doc.text(n, 18, y); y += 5.5; });
+  const itens = (ordem.itens || []).filter(i => i.desc);
+  const linhas = itens.length
+    ? itens.map((i, k) => [String(k + 1).padStart(2, "0"), i.desc, i.valor ? brl(i.valor) : "—"])
+    : (ordem.servicos?.length ? ordem.servicos : ["Serviço"]).map((s, k) => [String(k + 1).padStart(2, "0"), s, ""]);
+  y = caber(doc, y, 20);
+  y = secao(doc, y, "Itens");
+  y = tabela(doc, y, [{ titulo: "Nº", larg: 14, suave: true }, { titulo: "Descrição", larg: W - 14 - 40 }, { titulo: "Valor", larg: 40, alinhar: "right" }], linhas);
+  y += 6;
 
-  fechar(doc, y, oficina, RODAPE);
+  const soma = itens.reduce((s, i) => s + (i.valor || 0), 0);
+  if (soma > 0 && ordem.valor && Math.abs(soma - ordem.valor) > 0.009) {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...CINZA);
+    doc.text("Subtotal", DIR - 45, y); doc.text(pdfTxt(brl(soma)), DIR - 3, y, { align: "right" }); y += 5.5;
+    const dif = ordem.valor - soma;
+    doc.text(dif < 0 ? "Desconto" : "Acréscimo", DIR - 45, y);
+    doc.setTextColor(...(dif < 0 ? [8, 119, 59] : ESCURO));
+    doc.text(pdfTxt((dif < 0 ? "- " : "+ ") + brl(Math.abs(dif))), DIR - 3, y, { align: "right" }); y += 5;
+  }
+  const valorFinal = ordem.valor || soma;
+  if (valorFinal) y = total(doc, y, "Valor total", valorFinal);
+  else { doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...ESCURO); doc.text("Valor: a combinar", DIR, y + 6, { align: "right" }); y += 14; }
+
+  y = caber(doc, y, 16);
+  y = secao(doc, y, "Condições");
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...CINZA);
+  const notas = [
+    ordem.entrega && `Previsão de entrega: ${fmtDataLonga(ordem.entrega)}.`,
+    `Orçamento válido por 15 dias, até ${fmtDataLonga(somarDias(hoje(), 15))}.`,
+    "Valores sujeitos a alteração caso sejam encontrados danos ocultos durante o serviço.",
+    "O serviço começa após a aprovação deste orçamento.",
+  ].filter(Boolean);
+  notas.forEach(n => {
+    for (const l of doc.splitTextToSize(n, W - 5)) { y = caber(doc, y, 4.8); doc.setFillColor(...VERMELHO); doc.circle(M + 1, y - 1.2, 0.7, "F"); doc.text(l, M + 4, y); y += 4.8; }
+  });
+
+  const ass = await imagemAssinatura(oficina.assinatura);
+  assinaturas(doc, y, [[nomeOf, oficina.documento ? `CNPJ/CPF ${oficina.documento}` : "Responsável", ass], [ordem.cliente || "Cliente", "De acordo — data: ___/___/______"]]);
+  timbre(doc, oficina, logo);
   return { blob: doc.output("blob"), nome: nomeArquivo("orcamento", ordem) };
 }
 
-// Recibo do total já recebido no serviço, ou de um pagamento só (lanc)
+/* ---------- recibo (do total recebido, ou de um pagamento só) ---------- */
 export async function gerarRecibo(ordem, lancamentos, oficina, lanc = null) {
-  const RODAPE = "Este recibo comprova o pagamento dos valores acima.";
   const r0 = resumoOrdem(ordem, lancamentos);
   const r = lanc ? { ...r0, recebido: lanc.valor } : r0;
   const pagos = lanc ? [lanc] : r.ligados.filter(l => l.tipo === "receita" && l.status === "recebido").sort((a, b) => a.data.localeCompare(b.data));
   const doc = new jsPDF({ unit: "mm", format: "a4" });
-  let y = await cabecalho(doc, oficina, "RECIBO", numeroDe(ordem));
+  const logo = await logoJpeg().catch(() => null);
+  const nomeOf = oficina.nome || "Estudio JR";
+  const numero = numeroDe(ordem) + (lanc ? "-" + String(lanc.id).slice(-3) : "");
+  let y = titulo(doc, "RECIBO", [["Nº", numero], ["Emissão", fmtData(hoje())]]);
   y = blocoCliente(doc, y, ordem);
 
-  doc.setFillColor(...ESCURO); doc.roundedRect(18, y, 174, 20, 3, 3, "F");
-  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "normal"); doc.setFontSize(10);
-  doc.text("VALOR RECEBIDO", 24, y + 12.5);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(18);
-  doc.text(brl(r.recebido), 186, y + 13, { align: "right" });
-  y += 30;
+  // valor em destaque
+  doc.setFillColor(...ESCURO); doc.roundedRect(M, y, W, 16, 2, 2, "F");
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(255, 255, 255);
+  doc.text("VALOR RECEBIDO", M + 6, y + 9.8, { charSpace: 0.6 });
+  doc.setFontSize(18); doc.text(pdfTxt(brl(r.recebido)), DIR - 6, y + 10.5, { align: "right" });
+  y += 26;
 
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...ESCURO);
-  const servicos = (ordem.servicos?.length ? new Intl.ListFormat("pt-BR").format(ordem.servicos).toLowerCase() : "serviços de funilaria e pintura");
-  const frase = `Recebi de ${ordem.cliente || "________________________"} a quantia de ${brl(r.recebido)} (${porExtenso(r.recebido)}), referente a ${lanc ? `${(lanc.desc || "pagamento").split(" · ")[0].toLowerCase()} de ` : ""}${servicos} no veículo ${ordem.carro}${lanc ? `, pago em ${fmtData(lanc.data)}` : ""}.`;
-  const linhas = doc.splitTextToSize(frase, 174);
-  doc.text(linhas, 18, y, { lineHeightFactor: 1.5 }); y += linhas.length * 6.5 + 8;
+  const servicos = ordem.servicos?.length ? new Intl.ListFormat("pt-BR").format(ordem.servicos).toLowerCase() : "serviços de funilaria e pintura";
+  const ref = lanc ? `${(lanc.desc || "pagamento").split(" · ")[0].toLowerCase()} de ` : "";
+  const frase = `Recebi de ${ordem.cliente || "________________________________"} a importância de ${brl(r.recebido)} (${porExtenso(r.recebido)}), referente a ${ref}${servicos} no veículo ${ordem.carro}${lanc ? `, pago em ${fmtData(lanc.data)}` : ""}. Para clareza, firmo o presente recibo.`;
+  for (const l of doc.splitTextToSize(pdfTxt(frase), W)) { y = caber(doc, y, 6.5); doc.text(l, M, y); y += 6.5; }
+  y += 6;
 
-  if (pagos.length > 1) {
-    doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("Pagamentos", 18, y); y += 6;
-    doc.setFont("helvetica", "normal");
-    pagos.forEach(p => {
-      y = caber(doc, y, 7.5, oficina, RODAPE);
-      doc.setTextColor(...CINZA); doc.text(fmtData(p.data), 18, y);
-      doc.setTextColor(...ESCURO); doc.text(p.desc || "Pagamento", 40, y);
-      doc.text(brl(p.valor), 192, y, { align: "right" });
-      doc.setDrawColor(...LINHA); doc.line(18, y + 2.5, 192, y + 2.5); y += 7.5;
-    });
-    y += 4;
+  if (pagos.length) {
+    y = caber(doc, y, 20);
+    y = secao(doc, y, lanc ? "Pagamento" : "Pagamentos");
+    y = tabela(doc, y, [{ titulo: "Data", larg: 26, suave: true }, { titulo: "Descrição", larg: W - 26 - 28 - 36 }, { titulo: "Forma", larg: 28 }, { titulo: "Valor", larg: 36, alinhar: "right" }],
+      pagos.map(p => [fmtData(p.data), p.desc || "Pagamento", nomeForma(p.forma) || "—", brl(p.valor)]));
+    y += 7;
   }
-  if (r.aReceber > 0) {
-    y = caber(doc, y, 6, oficina, RODAPE);
+  if (!lanc && r.aReceber > 0) {
+    y = caber(doc, y, 8);
     doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...VERMELHO);
-    doc.text(`Saldo restante: ${brl(r.aReceber)}`, 18, y); y += 6;
+    doc.text(pdfTxt(`Saldo restante: ${brl(r.aReceber)}`), DIR, y, { align: "right" }); y += 8;
   }
+  y = caber(doc, y, 8);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...CINZA);
+  doc.text(`Emitido em ${fmtDataLonga(hoje())}.`, M, y + 4);
 
-  fechar(doc, y, oficina, RODAPE);
+  const ass = await imagemAssinatura(oficina.assinatura);
+  assinaturas(doc, y, [[nomeOf, oficina.documento ? `CNPJ/CPF ${oficina.documento}` : "Responsável", ass]]);
+  timbre(doc, oficina, logo);
   return { blob: doc.output("blob"), nome: nomeArquivo(lanc ? "recibo-pagamento" : "recibo", ordem) };
 }

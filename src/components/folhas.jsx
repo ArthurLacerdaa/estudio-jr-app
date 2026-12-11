@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Car, Download, Upload, Trash2, Receipt, Plus, X, Undo2 } from "lucide-react";
 import { Folha, Campo, Opcoes, CampoValor, lerValor, mostrarValor } from "./ui";
 import { CampoFotos } from "./fotos";
+import { CampoAssinatura } from "./assinatura";
 import { apagarFotos } from "../lib/fotos";
 import { CAT_SERV, CAT_DESP, STATUS, novoId } from "../lib/store";
 import { hoje, brl, fmtDataLonga, somarDias } from "../lib/format";
@@ -224,6 +225,7 @@ export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer
       </div>
       <Campo rotulo="CNPJ ou CPF"><input className="entrada" value={of.documento} onChange={e => setO("documento", e.target.value)} placeholder="Opcional" /></Campo>
       <Campo rotulo="Endereço"><input className="entrada" value={of.endereco} onChange={e => setO("endereco", e.target.value)} placeholder="Opcional" /></Campo>
+      <Campo rotulo="Assinatura (sai no orçamento e no recibo)"><CampoAssinatura valor={of.assinatura} onMudar={v => { setO("assinatura", v); onMudar({ oficina: { ...dados.oficina, assinatura: v } }); }} /></Campo>
       <button className="btn escuro" onClick={salvar}>Salvar ajustes</button>
 
       <div className="secao"><h2>Cópia de segurança</h2></div>
@@ -240,7 +242,7 @@ export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer
       </div>
       {temAnterior && <button className="btn" style={{ marginTop: 10 }} onClick={onDesfazer}><Undo2 size={18} />Desfazer a última restauração</button>}
       {uso != null && <p className="uso">Espaço usado no celular (dados e fotos): {(uso / 1048576).toFixed(1).replace(".", ",")} MB</p>}
-      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estudio JR · versão 2.1</p>
+      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estudio JR · versão 2.2</p>
     </Folha>
   );
 }
