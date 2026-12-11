@@ -5,12 +5,12 @@ import { resumoOrdem } from "./lib/calc";
 import { hoje, fmtData } from "./lib/format";
 import { compartilharArquivo } from "./lib/share";
 import { tratarVoltar } from "./lib/voltar";
-import { fazerCopiaAuto } from "./lib/copiaAuto";
+import { fazerCopiaAuto, acharCopiaAuto } from "./lib/copiaAuto";
 import { App as AppNativo } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { migrarFotos, exportarFotos, importarFotos, apagarFotos } from "./lib/fotos";
 import { dadosDemo } from "./lib/demo";
-import { FolhaNovo, FolhaLancamento, FolhaOrdem, FolhaReceber, FolhaAjustes } from "./components/folhas";
+import { FolhaNovo, FolhaLancamento, FolhaOrdem, FolhaReceber, FolhaAjustes, FolhaCliente } from "./components/folhas";
 import Inicio from "./screens/Inicio";
 import Servicos from "./screens/Servicos";
 import ServicoDetalhe from "./screens/ServicoDetalhe";
@@ -90,6 +90,14 @@ export default function App() {
       fazerCopiaAuto(dadosRef.current).then(ok => { if (!ok) mudou.current = true; });
     }).then(x => { h = x; });
     return () => h?.remove();
+  }, []);
+
+  // Proteção dos dados: pede ao sistema para não apagar o armazenamento do app quando faltar espaço,
+  // e, se o app abrir vazio, procura a cópia automática para oferecer a restauração
+  const [copiaAchada, setCopiaAchada] = useState(null);
+  useEffect(() => {
+    navigator.storage?.persist?.().catch(() => {});
+    if (!dados.ordens.length && !dados.lancamentos.length) acharCopiaAuto().then(setCopiaAchada).catch(() => {});
   }, []);
 
   // Dados fictícios para testar no navegador (só em desenvolvimento)
@@ -237,11 +245,21 @@ export default function App() {
       await importarFotos(bruto.fotos);
       const { fotos, ...semFotos } = novo;
       const migradas = await migrarFotos(semFotos.ordens); // cópias antigas têm as fotos dentro
-      setDados({ ...semFotos, ordens: migradas || semFotos.ordens }); fecharFolha(); avisar("Dados restaurados");
+      setDados({ ...semFotos, ordens: migradas || semFotos.ordens }); setCopiaAchada(null); if (folha) fecharFolha(); avisar("Dados restaurados");
     } catch {
       avisar("Arquivo de cópia inválido", true);
     }
   };
+  const restaurarCopiaAuto = async () => {
+    const c = copiaAchada || await acharCopiaAuto();
+    if (!c) return avisar("Nenhuma cópia automática encontrada neste celular", true);
+    restaurar({ text: async () => c.texto });
+  };
+  const combinarPrazo = (id, data) => {
+    setDados(d => ({ ...d, ordens: d.ordens.map(o => (o.id === id ? { ...o, pagarAte: data } : o)) }));
+    avisar(data ? `Pagamento combinado para ${fmtData(data)}` : "Pagamento sem data combinada");
+  };
+  const abrirCliente = nome => abrirFolha("cliente", nome);
   const desfazerRestauracao = () => {
     try {
       const antigo = normalizar(JSON.parse(localStorage.getItem("jr_antes_restaurar")));
@@ -260,10 +278,11 @@ export default function App() {
     tela = <ServicoDetalhe ordem={ordem} dados={dados} voltar={() => history.back()}
       editar={() => abrirFolha("ordem", ordem)} mudarStatus={s => mudarStatus(ordem.id, s)}
       novoLanc={ini => abrirFolha("lanc", ini)} editarLanc={editarLanc} receber={receber} pagar={pagar}
+      combinarPrazo={data => combinarPrazo(ordem.id, data)} abrirCliente={abrirCliente}
       oficina={dados.oficina} quitar={(f, v) => quitar(ordem, f, v)} excluir={() => excluirOrdem(ordem)} pdf={(t, texto) => gerarPdf(t, ordem, null, texto)} gerando={gerando}
       addFotos={novas => { setDados(d => ({ ...d, ordens: d.ordens.map(o => (o.id === ordem.id ? { ...o, fotos: [...(o.fotos || []), ...novas] } : o)) })); avisar(novas.length > 1 ? `${novas.length} fotos adicionadas` : "Foto adicionada"); }} />;
   } else if (aba === "inicio") {
-    tela = <Inicio dados={dados} abrirOrdem={abrirOrdem} irPara={irPara} pagar={pagar} onAjustes={() => abrirFolha("ajustes")} onBackup={backup} />;
+    tela = <Inicio dados={dados} abrirOrdem={abrirOrdem} irPara={irPara} pagar={pagar} copiaAchada={copiaAchada} onRestaurarCopia={restaurarCopiaAuto} onRestaurarArquivo={restaurar} nativo={Capacitor.isNativePlatform()} onAjustes={() => abrirFolha("ajustes")} onBackup={backup} />;
   } else if (aba === "servicos") {
     tela = <Servicos dados={dados} abrirOrdem={abrirOrdem} />;
   } else if (aba === "caixa") {
@@ -291,9 +310,10 @@ export default function App() {
       )}
       {folha?.tipo === "lanc" && <FolhaLancamento key={folha.inicial?.id || "novo"} inicial={folha.inicial} ordens={dados.ordens} lancamentos={dados.lancamentos}
         onRecibo={l => gerarPdf("recibo", dados.ordens.find(o => o.id === l.ordemId), l)} fixas={dados.fixas} onSalvar={salvarLanc} onExcluir={excluirLanc} onPararFixa={pararFixa} onFechar={fecharFolha} />}
+      {folha?.tipo === "cliente" && <FolhaCliente nome={folha.inicial} dados={dados} onAbrirOrdem={id => { depois.current = () => abrirOrdem(id); fecharFolha(); }} onFechar={fecharFolha} />}
       {folha?.tipo === "receber" && <FolhaReceber lanc={folha.inicial} onEscolher={f => confirmarRecebido(folha.inicial, f)} onFechar={fecharFolha} />}
       {folha?.tipo === "ordem" && <FolhaOrdem inicial={folha.inicial} ordens={dados.ordens} onSalvar={salvarOrdem} onFechar={fecharFolha} />}
-      {folha?.tipo === "ajustes" && <FolhaAjustes dados={dados} onMudar={p => { setDados(d => ({ ...d, ...p })); avisar("Ajustes salvos"); }} onBackup={backup} onRestaurar={restaurar} onDesfazer={desfazerRestauracao} onFechar={fecharFolha} />}
+      {folha?.tipo === "ajustes" && <FolhaAjustes dados={dados} onMudar={p => { setDados(d => ({ ...d, ...p })); avisar("Ajustes salvos"); }} onBackup={backup} onRestaurar={restaurar} onRestaurarAuto={restaurarCopiaAuto} onDesfazer={desfazerRestauracao} onFechar={fecharFolha} />}
 
       {toast && (
         <div className={"toast" + (toast.erro ? " erro" : "")} role="status">

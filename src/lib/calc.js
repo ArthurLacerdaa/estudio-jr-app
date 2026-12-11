@@ -31,7 +31,8 @@ export function aReceber(dados) {
     const r = resumoOrdem(o, dados.lancamentos);
     if (r.aReceber <= 0) continue;
     const pend = r.ligados.filter(l => l.tipo === "receita" && l.status === "pendente");
-    const vencimento = pend.map(l => l.data).sort()[0] || (o.status === "entregue" ? o.entregueEm || hj : null);
+    // data combinada na entrega vale mais que a das parcelas; sem ela, a parcela mais antiga ou o dia da entrega
+    const vencimento = (o.status === "entregue" && o.pagarAte) || pend.map(l => l.data).sort()[0] || (o.status === "entregue" ? o.entregueEm || hj : null);
     const atrasado = !!vencimento && vencimento < hj;
     // "cobrar": carro pronto/entregue ou parcela vencida; "previsto": carro ainda sendo feito
     const cobrar = atrasado || o.status === "pronto" || o.status === "entregue" || (!!vencimento && vencimento <= hj);

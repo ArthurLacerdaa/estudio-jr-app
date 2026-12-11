@@ -171,6 +171,9 @@ img { display: block; }
 .contas-barra i { background: var(--green); }
 .cat-linha.a .barra i { background: #d98b00; }
 .dia.vermelho { color: var(--red-ink); }
+.link { color: var(--blue); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 0; background: none; }
+.pergunta .outra-data { position: relative; min-height: 44px; border-radius: 12px; background: var(--card); font-weight: 700; color: var(--green); box-shadow: var(--sombra); display: grid; place-items: center; }
+.pergunta .outra-data input { position: absolute; inset: 0; opacity: 0; width: 100%; }
 .receber-btn { flex-shrink: 0; min-height: 44px; margin-right: 10px; font-size: 14px; font-weight: 700; color: var(--green); background: var(--green-soft); padding: 0 14px; border-radius: 12px; }
 .toast button { margin-left: 8px; font-weight: 700; color: #7ee0a6; padding: 6px 4px; }
 
