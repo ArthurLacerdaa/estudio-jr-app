@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Info, ChartColumn } from "lucide-react";
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
-import { doMes, serieMeses, porCategoria, resumosDoMes } from "../lib/calc";
+import { doMes, serieMeses, porCategoria, porForma, resumosDoMes } from "../lib/calc";
 import { brl, brlCurto, mesAtual, mudarMes, nomeMes } from "../lib/format";
 import { Vazio } from "../components/ui";
 
@@ -56,11 +56,11 @@ export default function Resumo({ dados }) {
         <div className="grafico">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={serie} barGap={3} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
-              <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#9a9894", fontSize: 12 }} />
+              <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#6b6965", fontSize: 12 }} />
               <Tooltip cursor={{ fill: "rgba(0,0,0,.04)" }} formatter={(v, n) => [brl(v), n === "entrou" ? "Entrou" : "Saiu"]}
                 contentStyle={{ borderRadius: 12, border: "none", boxShadow: "0 6px 20px rgba(0,0,0,.12)", fontFamily: "Barlow" }} />
               <Bar dataKey="entrou" radius={[5, 5, 0, 0]} maxBarSize={18}>
-                {serie.map(s => <Cell key={s.mes} fill={s.mes === mes ? "#0b8f47" : "#9fd6b5"} />)}
+                {serie.map(s => <Cell key={s.mes} fill={s.mes === mes ? "#08773b" : "#9fd6b5"} />)}
               </Bar>
               <Bar dataKey="saiu" radius={[5, 5, 0, 0]} maxBarSize={18}>
                 {serie.map(s => <Cell key={s.mes} fill={s.mes === mes ? "#e10600" : "#f3aaa7"} />)}
@@ -71,11 +71,12 @@ export default function Resumo({ dados }) {
         <div className="totais" style={{ marginTop: 12, marginBottom: 0 }}>
           <div><span className="rot">Entrou</span><span className="num verde">{brlCurto(m.entrou)}</span></div>
           <div><span className="rot">Saiu</span><span className="num vermelho">{brlCurto(m.saiu)}</span></div>
-          <div><span className="rot">Sobrou</span><span className="num">{brlCurto(m.lucro)}</span></div>
+          <div><span className="rot">Lucro</span><span className="num">{brlCurto(m.lucro)}</span></div>
         </div>
       </div>
 
       <Categorias titulo="De onde veio o dinheiro" itens={porCategoria(m.lancamentos, "receita")} classe="r" />
+      <Categorias titulo="Como recebeu" itens={porForma(m.lancamentos)} classe="r" />
       <Categorias titulo="Para onde foi o dinheiro" itens={porCategoria(m.lancamentos, "despesa")} classe="d" />
     </div>
   );

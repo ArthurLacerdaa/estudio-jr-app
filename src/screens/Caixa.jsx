@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, ArrowDownLeft, ArrowUpRight, Clock, Search, Receipt } from "lucide-react";
-import { aReceber, doMes, resumoOrdem } from "../lib/calc";
+import { aReceber, doMes, resumoOrdem, nomeForma } from "../lib/calc";
 import { brl, fmtData, fmtDia, mesAtual, mudarMes, nomeMes, hoje } from "../lib/format";
 import { Vazio } from "../components/ui";
 
@@ -14,7 +14,7 @@ export function LinhaLanc({ l, ordem, onClick, onReceber }) {
       <span className={"ic " + (pend ? "p" : rec ? "r" : "d")}><Icone size={19} /></span>
       <span className="info">
         <b>{l.desc}</b>
-        <small>{[ordem?.carro, l.cats.join(", "), pend ? `${atrasado ? "venceu" : "vence"} ${fmtData(l.data)}` : null].filter(Boolean).join(" · ")}</small>
+        <small>{[ordem?.carro, l.cats.join(", "), rec && !pend && nomeForma(l.forma), pend ? `${atrasado ? "venceu" : "vence"} ${fmtData(l.data)}` : null].filter(Boolean).join(" · ")}</small>
       </span>
       <span className="dir">
         <span className={"num " + (pend ? (atrasado ? "vermelho" : "ambar") : rec ? "verde" : "")}>{rec ? "+" : "−"}{brl(l.valor).replace(/^R\$\s/, "")}</span>
@@ -74,13 +74,14 @@ export default function Caixa({ dados, filtroInicial = "todos", abrirOrdem, edit
           <div className="totais">
             <div className="card"><span className="rot">Entrou</span><span className="num verde">{brl(m.entrou)}</span></div>
             <div className="card"><span className="rot">Saiu</span><span className="num vermelho">{brl(m.saiu)}</span></div>
-            <div className="card"><span className="rot">Sobrou</span><span className="num">{brl(m.lucro)}</span></div>
+            <div className="card"><span className="rot">Lucro</span><span className="num">{brl(m.lucro)}</span></div>
           </div>
         </>
       ) : (
-        <div className="totais" style={{ gridTemplateColumns: "1fr 1fr" }}>
-          <div className="card"><span className="rot">A receber</span><span className="num ambar">{brl(ar.total)}</span></div>
+        <div className="totais">
+          <div className="card"><span className="rot">Cobrar</span><span className="num ambar">{brl(ar.cobrar)}</span></div>
           <div className="card"><span className="rot">Atrasado</span><span className="num vermelho">{brl(ar.atrasado)}</span></div>
+          <div className="card"><span className="rot">Previsto</span><span className="num">{brl(ar.previsto)}</span></div>
         </div>
       )}
 
@@ -93,7 +94,7 @@ export default function Caixa({ dados, filtroInicial = "todos", abrirOrdem, edit
             {semLanc.map(i => (
               <button key={i.ordem.id} className="lanc" onClick={() => abrirOrdem(i.ordem.id)}>
                 <span className="ic p"><Clock size={19} /></span>
-                <span className="info"><b>{i.ordem.carro}</b><small>{i.ordem.cliente || "Sem cliente"}{i.ordem.status === "entregue" ? " · já entregue" : ""}</small></span>
+                <span className="info"><b>{i.ordem.carro}</b><small>{i.ordem.cliente || "Sem cliente"} · {i.ordem.status === "entregue" ? "já entregue" : i.ordem.status === "pronto" ? "pronto para entregar" : "previsto, ainda na oficina"}</small></span>
                 <span className={"num " + (i.atrasado ? "vermelho" : "ambar")}>{brl(i.valor).replace(/^R\$\s/, "")}</span>
               </button>
             ))}

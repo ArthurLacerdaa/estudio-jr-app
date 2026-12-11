@@ -18,7 +18,7 @@ const ANTIGAS = { trans: "jr_trans_v4", projs: "jr_projs_v4", meta: "jr_meta_v4"
 
 export const STATUS = [
   { id: "aguardando", nome: "Aguardando" },
-  { id: "andamento", nome: "Em andamento" },
+  { id: "andamento", nome: "Em andamento", curto: "Andamento" },
   { id: "pronto", nome: "Pronto" },
   { id: "entregue", nome: "Entregue" },
 ];
@@ -32,6 +32,7 @@ const vazio = () => ({
   ordens: [],
   lancamentos: [],
   meta: 15000,
+  proxNumero: 1,
   oficina: { nome: "Estudio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "" },
   ultimoBackup: null,
 });
@@ -89,13 +90,19 @@ export function migrarV4({ transacoes = [], projetos = [], meta }) {
 
 export function normalizar(d) {
   if (!d || typeof d !== "object") return vazio();
-  if (d.versao !== 5) return migrarV4(d); // backup antigo { transacoes, projetos, meta }
+  if (d.versao !== 5) return normalizar(migrarV4(d)); // backup antigo { transacoes, projetos, meta }
   const base = vazio();
+  // número sequencial de cada serviço (OS), na ordem de entrada
+  const numeros = new Map([...(d.ordens || [])].sort((a, b) => (a.entrada || "").localeCompare(b.entrada || "") || a.id - b.id)
+    .map(o => [o.id, o.numero || 0]));
+  let prox = Math.max(0, ...numeros.values());
+  for (const [id, num] of numeros) if (!num) numeros.set(id, ++prox);
   return {
     ...base, ...d,
+    proxNumero: Math.max(d.proxNumero || 1, Math.max(0, ...numeros.values()) + 1),
     oficina: { ...base.oficina, ...(d.oficina || {}) },
     ordens: (d.ordens || []).map(o => ({
-      servicos: [], valor: null, fotos: [], ...o,
+      servicos: [], valor: null, fotos: [], itens: [], ...o, numero: numeros.get(o.id),
       // "entrega" é a previsão; "entregueEm" é o dia em que o carro saiu de verdade
       entregueEm: o.entregueEm ?? (o.status === "entregue" ? o.entrega || o.entrada || null : null),
     })),
@@ -112,7 +119,7 @@ export function carregar() {
   if (trans || projs) {
     const t = trans || [], p = projs || [];
     if (ehSemente(t, p)) return { ...vazio(), meta: Number(localStorage.getItem(ANTIGAS.meta)) || 15000 };
-    return migrarV4({ transacoes: t, projetos: p, meta: localStorage.getItem(ANTIGAS.meta) });
+    return normalizar(migrarV4({ transacoes: t, projetos: p, meta: localStorage.getItem(ANTIGAS.meta) }));
   }
   return vazio();
 }

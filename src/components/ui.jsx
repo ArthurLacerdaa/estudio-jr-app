@@ -1,14 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { nomeStatus } from "../lib/store";
 
 export function Folha({ titulo, onFechar, children }) {
+  const fechar = useRef(onFechar);
+  fechar.current = onFechar;
   useEffect(() => {
-    const esc = e => e.key === "Escape" && onFechar();
+    const esc = e => e.key === "Escape" && fechar.current();
     addEventListener("keydown", esc);
     document.body.style.overflow = "hidden";
     return () => { removeEventListener("keydown", esc); document.body.style.overflow = ""; };
-  }, [onFechar]);
+  }, []);
   return (
     <div className="fundo">
       <div className="folha" role="dialog" aria-modal="true" aria-label={titulo} onClick={e => e.stopPropagation()}>
@@ -34,9 +36,10 @@ export function Opcoes({ valor, opcoes, onMudar, multi = false }) {
     if (valor.includes(o)) { if (valor.length > 1) onMudar(valor.filter(x => x !== o)); }
     else onMudar([...valor, o]);
   };
+  const extras = multi ? valor.filter(v => !opcoes.some(o => (o.id ?? o) === v)) : [];
   return (
     <div className="opcoes">
-      {opcoes.map(o => (
+      {[...opcoes, ...extras].map(o => (
         <button type="button" key={o.id ?? o} className={"opcao" + (on(o.id ?? o) ? " on" : "")} onClick={() => clicar(o.id ?? o)}>
           {o.nome ?? o}
         </button>
@@ -55,7 +58,7 @@ export const lerValor = s => {
   else n = t;                                                                  // 1250 ou 1250.5
   return Math.round((parseFloat(n) || 0) * 100) / 100;
 };
-export const mostrarValor = v => (v ? String(v).replace(".", ",") : "");
+export const mostrarValor = v => (v ? (Number.isInteger(+v) ? String(+v) : (+v).toFixed(2)).replace(".", ",") : "");
 
 export function CampoValor({ valor, onMudar, autoFocus, cor }) {
   return (

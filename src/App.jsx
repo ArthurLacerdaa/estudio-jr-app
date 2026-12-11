@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { House, Wrench, Wallet, ChartColumn, Plus, CircleCheck, TriangleAlert } from "lucide-react";
-import { useDados, normalizar } from "./lib/store";
-import { hoje } from "./lib/format";
+import { useDados, normalizar, novoId } from "./lib/store";
+import { resumoOrdem } from "./lib/calc";
+import { hoje, fmtData } from "./lib/format";
 import { compartilharArquivo } from "./lib/share";
 import { tratarVoltar } from "./lib/voltar";
 import { App as AppNativo } from "@capacitor/app";
@@ -69,7 +70,7 @@ export default function App() {
 
   // Dados fictícios para testar no navegador (só em desenvolvimento)
   useEffect(() => {
-    if (import.meta.env.DEV && location.search.includes("demo") && !dados.ordens.length) setDados(dadosDemo());
+    if (import.meta.env.DEV && location.search.includes("demo") && !dados.ordens.length) setDados(normalizar(dadosDemo()));
   }, []);
 
   // Fotos que ainda estão dentro dos dados (versões antigas) vão para o IndexedDB
@@ -99,14 +100,28 @@ export default function App() {
     });
   };
   const salvarOrdem = (o, novos) => {
+    const criando = !dados.ordens.some(x => x.id === o.id);
+    if (criando) o = { ...o, numero: dados.proxNumero };
     setDados(d => ({
-      ...d,
+      ...d, proxNumero: criando ? d.proxNumero + 1 : d.proxNumero,
       ordens: d.ordens.some(x => x.id === o.id) ? d.ordens.map(x => (x.id === o.id ? o : x)) : [o, ...d.ordens],
       lancamentos: [...novos, ...d.lancamentos],
     }));
-    const nova = !dados.ordens.some(x => x.id === o.id);
+    const nova = criando;
     if (nova) depois.current = () => abrirOrdem(o.id);
     fecharFolha(); avisar(nova ? "Serviço criado" : "Serviço salvo");
+  };
+  // Recebeu tudo que faltava de um serviço (ao entregar o carro)
+  const quitar = (o, forma) => {
+    const antes = dados.lancamentos;
+    setDados(d => {
+      const r = resumoOrdem(o, d.lancamentos);
+      const lancs = d.lancamentos.map(l => (l.ordemId === o.id && l.tipo === "receita" && l.status === "pendente" ? { ...l, status: "recebido", data: hoje(), forma } : l));
+      if (r.naoLancado > 0) lancs.unshift({ id: novoId(), tipo: "receita", status: "recebido", data: hoje(), valor: r.naoLancado, forma,
+        cats: o.servicos?.length ? o.servicos : ["Pintura"], ordemId: o.id, desc: `Pagamento na entrega · ${o.carro}` });
+      return { ...d, lancamentos: lancs };
+    });
+    avisar("Pagamento recebido", false, { nome: "Desfazer", fn: () => setDados(d => ({ ...d, lancamentos: antes })) });
   };
   const mudarStatus = (id, status) => setDados(d => ({
     ...d, ordens: d.ordens.map(o => (o.id === id ? { ...o, status, entregueEm: status === "entregue" ? (o.entregueEm || hoje()) : null } : o)),
@@ -118,11 +133,11 @@ export default function App() {
     apagarFotos((o.fotos || []).map(f => f.id).filter(Boolean)).catch(() => {});
     history.back(); avisar("Serviço excluído");
   };
-  const gerarPdf = async (tipo, o) => {
+  const gerarPdf = async (tipo, o, lanc = null) => {
     try {
       avisar("Gerando PDF…");
       const { gerarOrcamento, gerarRecibo } = await import("./lib/pdf");
-      const { blob, nome } = tipo === "orcamento" ? await gerarOrcamento(o, dados.oficina) : await gerarRecibo(o, dados.lancamentos, dados.oficina);
+      const { blob, nome } = tipo === "orcamento" ? await gerarOrcamento(o, dados.oficina) : await gerarRecibo(o, dados.lancamentos, dados.oficina, lanc);
       await compartilharArquivo(nome, blob, tipo === "orcamento" ? "Orçamento" : "Recibo");
     } catch (e) {
       console.error(e); avisar("Não foi possível gerar o PDF", true);
@@ -142,12 +157,26 @@ export default function App() {
   const restaurar = async arquivo => {
     try {
       const bruto = JSON.parse(await arquivo.text());
+      if (!bruto || (bruto.versao !== 5 && !bruto.transacoes && !bruto.projetos)) throw new Error("não é cópia");
       const novo = normalizar(bruto);
-      if (!confirm(`Trocar os dados atuais por esta cópia?\n\n${novo.ordens.length} serviços e ${novo.lancamentos.length} lançamentos.`)) return;
+      const maisVelha = novo.ultimoBackup && dados.ultimoBackup && novo.ultimoBackup < dados.ultimoBackup;
+      if (!confirm(`Trocar os dados atuais por esta cópia?\n\n${novo.ordens.length} serviços e ${novo.lancamentos.length} lançamentos.` +
+        (maisVelha ? `\n\nAtenção: esta cópia é de ${fmtData(novo.ultimoBackup)}, mais antiga que a última que você fez.` : "") +
+        "\n\nOs dados de agora ficam guardados e dá para desfazer em Ajustes.")) return;
+      localStorage.setItem("jr_antes_restaurar", JSON.stringify(dados)); // as fotos atuais continuam no aparelho
       await importarFotos(bruto.fotos);
       const { fotos, ...semFotos } = novo;
       const migradas = await migrarFotos(semFotos.ordens); // cópias antigas têm as fotos dentro
       setDados({ ...semFotos, ordens: migradas || semFotos.ordens }); fecharFolha(); avisar("Dados restaurados");
+    } catch {
+      avisar("Arquivo de cópia inválido", true);
+    }
+  };
+  const desfazerRestauracao = () => {
+    try {
+      const antigo = normalizar(JSON.parse(localStorage.getItem("jr_antes_restaurar")));
+      if (!confirm(`Voltar para os dados de antes da restauração?\n\n${antigo.ordens.length} serviços e ${antigo.lancamentos.length} lançamentos.`)) return;
+      setDados(antigo); localStorage.removeItem("jr_antes_restaurar"); fecharFolha(); avisar("Dados anteriores de volta");
     } catch {
       avisar("Arquivo de cópia inválido", true);
     }
@@ -161,7 +190,7 @@ export default function App() {
     tela = <ServicoDetalhe ordem={ordem} dados={dados} voltar={() => history.back()}
       editar={() => abrirFolha("ordem", ordem)} mudarStatus={s => mudarStatus(ordem.id, s)}
       novoLanc={ini => abrirFolha("lanc", ini)} editarLanc={editarLanc} receber={receber}
-      oficina={dados.oficina} excluir={() => excluirOrdem(ordem)} pdf={t => gerarPdf(t, ordem)}
+      oficina={dados.oficina} quitar={f => quitar(ordem, f)} excluir={() => excluirOrdem(ordem)} pdf={t => gerarPdf(t, ordem)}
       addFotos={novas => { setDados(d => ({ ...d, ordens: d.ordens.map(o => (o.id === ordem.id ? { ...o, fotos: [...(o.fotos || []), ...novas] } : o)) })); avisar(novas.length > 1 ? `${novas.length} fotos adicionadas` : "Foto adicionada"); }} />;
   } else if (aba === "inicio") {
     tela = <Inicio dados={dados} abrirOrdem={abrirOrdem} irPara={irPara} onAjustes={() => abrirFolha("ajustes")} onBackup={backup} />;
@@ -190,9 +219,10 @@ export default function App() {
           ? { tipo: "ordem", inicial: null }
           : { tipo: "lanc", inicial: { tipo: t, ordemId: ordem?.id ?? null } })} />
       )}
-      {folha?.tipo === "lanc" && <FolhaLancamento key={folha.inicial?.id || "novo"} inicial={folha.inicial} ordens={dados.ordens} onSalvar={salvarLanc} onExcluir={excluirLanc} onFechar={fecharFolha} />}
+      {folha?.tipo === "lanc" && <FolhaLancamento key={folha.inicial?.id || "novo"} inicial={folha.inicial} ordens={dados.ordens} lancamentos={dados.lancamentos}
+        onRecibo={l => gerarPdf("recibo", dados.ordens.find(o => o.id === l.ordemId), l)} onSalvar={salvarLanc} onExcluir={excluirLanc} onFechar={fecharFolha} />}
       {folha?.tipo === "ordem" && <FolhaOrdem inicial={folha.inicial} onSalvar={salvarOrdem} onFechar={fecharFolha} />}
-      {folha?.tipo === "ajustes" && <FolhaAjustes dados={dados} onMudar={p => { setDados(d => ({ ...d, ...p })); avisar("Ajustes salvos"); }} onBackup={backup} onRestaurar={restaurar} onFechar={fecharFolha} />}
+      {folha?.tipo === "ajustes" && <FolhaAjustes dados={dados} onMudar={p => { setDados(d => ({ ...d, ...p })); avisar("Ajustes salvos"); }} onBackup={backup} onRestaurar={restaurar} onDesfazer={desfazerRestauracao} onFechar={fecharFolha} />}
 
       {toast && (
         <div className={"toast" + (toast.erro ? " erro" : "")} role="status">
