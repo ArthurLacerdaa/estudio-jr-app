@@ -146,7 +146,7 @@ export default function ServicoDetalhe({ ordem, dados, voltar, editar, mudarStat
         <div><span className="rot">Falta receber</span><span className={"num " + (r.aReceber ? "ambar" : "suave")}>{brl(r.aReceber)}</span></div>
         <div><span className="rot">Gastos</span><span className="num vermelho">{brl(r.gastos)}</span></div>
         <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span className="rot">{r.aReceber ? "Lucro previsto" : "Lucro do serviço"}</span><span className={"num " + (r.lucro >= 0 ? "verde" : "vermelho")} style={{ fontSize: 26 }}>{brl(r.lucro)}</span>
+          <span className="rot">{r.aReceber ? "Sobra prevista (tirando materiais)" : "Sobra depois dos materiais"}</span><span className={"num " + (r.lucro >= 0 ? "verde" : "vermelho")} style={{ fontSize: 26 }}>{brl(r.lucro)}</span>
         </div>
       </div>
 

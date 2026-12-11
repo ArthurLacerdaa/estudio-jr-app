@@ -36,5 +36,5 @@ export function dadosDemo() {
     L(d(-100), "despesa", 2300, ["Materiais"], "Despesas do mês"),
   ];
   return { versao: 5, ordens, lancamentos, meta: 12000, ultimoBackup: hoje(),
-    oficina: { nome: "Estudio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "" } };
+    oficina: { nome: "Estúdio JR", subtitulo: "Pintura & Funilaria", telefone: "", documento: "", endereco: "" } };
 }

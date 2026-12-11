@@ -74,7 +74,7 @@ export default function Caixa({ dados, filtroInicial = "todos", abrirOrdem, edit
           <div className="totais">
             <div className="card"><span className="rot">Entrou</span><span className="num verde">{brl(m.entrou)}</span></div>
             <div className="card"><span className="rot">Saiu</span><span className="num vermelho">{brl(m.saiu)}</span></div>
-            <div className="card"><span className="rot">Lucro</span><span className="num">{brl(m.lucro)}</span></div>
+            <div className="card"><span className="rot">Lucro</span><span className={"num" + (m.lucro < 0 ? " vermelho" : "")}>{brl(m.lucro)}</span></div>
           </div>
         </>
       ) : (

@@ -11,7 +11,7 @@
   --card2: #f8f7f5;
   --ink: #141414;
   --ink2: #5c5b58;
-  --ink3: #6b6965;
+  --ink3: #57544f;
   --line: #e6e4df;
   --red: #e10600;
   --red-ink: #c40500;
@@ -260,7 +260,7 @@ textarea.entrada { height: 84px; padding: 12px 14px; resize: none; line-height: 
 .toast { position: fixed; left: 50%; top: calc(14px + var(--safe-t)); transform: translateX(-50%); z-index: 200; background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 14px; font-weight: 600; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); display: flex; align-items: center; gap: 8px; animation: desce .3s ease; max-width: calc(100% - 32px); }
 .toast.erro { background: var(--red-ink); }
 @keyframes desce { from { opacity: 0; transform: translate(-50%, -10px); } }
-.grafico { height: 170px; margin: 6px -6px 0; }
+.grafico { height: 200px; margin: 6px -6px 0; }
 
 /* ---------- ajustes ---------- */
 .chips.quebra { flex-wrap: wrap; overflow: visible; margin: 0 0 14px; padding: 2px 0; }

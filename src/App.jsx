@@ -10,7 +10,7 @@ import { App as AppNativo } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { migrarFotos, exportarFotos, importarFotos, apagarFotos } from "./lib/fotos";
 import { dadosDemo } from "./lib/demo";
-import { FolhaNovo, FolhaLancamento, FolhaOrdem, FolhaAjustes } from "./components/folhas";
+import { FolhaNovo, FolhaLancamento, FolhaOrdem, FolhaReceber, FolhaAjustes } from "./components/folhas";
 import Inicio from "./screens/Inicio";
 import Servicos from "./screens/Servicos";
 import ServicoDetalhe from "./screens/ServicoDetalhe";
@@ -107,8 +107,10 @@ export default function App() {
     setDados(d => ({ ...d, lancamentos: d.lancamentos.filter(x => x.id !== l.id) }));
     fecharFolha(); avisar("Lançamento excluído", false, { nome: "Desfazer", fn: () => setDados(d => ({ ...d, lancamentos: [l, ...d.lancamentos.filter(x => x.id !== l.id)] })) });
   };
-  const receber = l => {
-    setDados(d => ({ ...d, lancamentos: d.lancamentos.map(x => (x.id === l.id ? { ...x, status: "recebido", data: hoje() } : x)) }));
+  const receber = l => abrirFolha("receber", l);
+  const confirmarRecebido = (l, forma) => {
+    fecharFolha();
+    setDados(d => ({ ...d, lancamentos: d.lancamentos.map(x => (x.id === l.id ? { ...x, status: "recebido", data: hoje(), forma } : x)) }));
     avisar("Pagamento recebido", false, {
       nome: "Desfazer",
       fn: () => setDados(d => ({ ...d, lancamentos: d.lancamentos.map(x => (x.id === l.id ? l : x)) })),
@@ -265,6 +267,7 @@ export default function App() {
       )}
       {folha?.tipo === "lanc" && <FolhaLancamento key={folha.inicial?.id || "novo"} inicial={folha.inicial} ordens={dados.ordens} lancamentos={dados.lancamentos}
         onRecibo={l => gerarPdf("recibo", dados.ordens.find(o => o.id === l.ordemId), l)} onSalvar={salvarLanc} onExcluir={excluirLanc} onFechar={fecharFolha} />}
+      {folha?.tipo === "receber" && <FolhaReceber lanc={folha.inicial} onEscolher={f => confirmarRecebido(folha.inicial, f)} onFechar={fecharFolha} />}
       {folha?.tipo === "ordem" && <FolhaOrdem inicial={folha.inicial} ordens={dados.ordens} onSalvar={salvarOrdem} onFechar={fecharFolha} />}
       {folha?.tipo === "ajustes" && <FolhaAjustes dados={dados} onMudar={p => { setDados(d => ({ ...d, ...p })); avisar("Ajustes salvos"); }} onBackup={backup} onRestaurar={restaurar} onDesfazer={desfazerRestauracao} onFechar={fecharFolha} />}
 

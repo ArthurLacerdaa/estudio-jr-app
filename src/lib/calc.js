@@ -48,12 +48,12 @@ export function aReceber(dados) {
   };
 }
 
-// Números de um mês ("2026-12")
-export function doMes(dados, mes) {
-  const doMes = dados.lancamentos.filter(l => mesDe(l.data) === mes);
+// Números de um mês ("2026-12"); com ateDia ("11"), só até esse dia, para comparar meses pela metade
+export function doMes(dados, mes, ateDia = null) {
+  const doMes = dados.lancamentos.filter(l => mesDe(l.data) === mes && (!ateDia || l.data.slice(8, 10) <= ateDia));
   const entrou = soma(doMes.filter(l => l.tipo === "receita" && l.status === "recebido"));
   const saiu = soma(doMes.filter(l => l.tipo === "despesa"));
-  return { lancamentos: doMes, entrou, saiu, lucro: entrou - saiu };
+  return { lancamentos: doMes, entrou, saiu, lucro: cent(entrou - saiu) };
 }
 
 export function serieMeses(dados, mes, n = 6) {
@@ -79,18 +79,22 @@ export function porCategoria(lancs, tipo) {
 // Frases curtas sobre o mês, no lugar da antiga aba "IA"
 export function resumosDoMes(dados, mes) {
   const atual = doMes(dados, mes);
-  const ant = doMes(dados, mudarMes(mes, -1));
+  // mês em andamento: compara com o mesmo pedaço do mês anterior, senão o começo do mês sempre parece ruim
+  const emAndamento = mes === mesDe(hoje());
+  const dia = hoje().slice(8, 10);
+  const ant = doMes(dados, mudarMes(mes, -1), emAndamento ? dia : null);
+  const quando = emAndamento ? `no mês anterior até o dia ${Number(dia)}` : "no mês anterior";
   const frases = [];
   const variacao = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
 
   const vRec = variacao(atual.entrou, ant.entrou);
   if (atual.entrou > 0 && vRec !== null)
-    frases.push({ tom: vRec >= 0 ? "bom" : "ruim", texto: `Entrou ${brl(atual.entrou)}, ${Math.abs(vRec)}% ${vRec >= 0 ? "a mais" : "a menos"} que no mês anterior.` });
+    frases.push({ tom: vRec >= 0 ? "bom" : "ruim", texto: `Entrou ${brl(atual.entrou)}, ${Math.abs(vRec)}% ${vRec >= 0 ? "a mais" : "a menos"} que ${quando}.` });
   else if (atual.entrou > 0) frases.push({ tom: "neutro", texto: `Entrou ${brl(atual.entrou)} no caixa este mês.` });
 
   const vDesp = variacao(atual.saiu, ant.saiu);
   if (atual.saiu > 0 && vDesp !== null && Math.abs(vDesp) >= 10)
-    frases.push({ tom: vDesp <= 0 ? "bom" : "ruim", texto: `Os gastos ${vDesp > 0 ? "subiram" : "caíram"} ${Math.abs(vDesp)}% em relação ao mês anterior.` });
+    frases.push({ tom: vDesp <= 0 ? "bom" : "ruim", texto: `Os gastos ${vDesp > 0 ? "subiram" : "caíram"} ${Math.abs(vDesp)}% em relação ${emAndamento ? `ao mês anterior até o dia ${Number(dia)}` : "ao mês anterior"}.` });
 
   const desp = porCategoria(atual.lancamentos, "despesa");
   if (desp[0]) frases.push({ tom: "neutro", texto: `O maior gasto foi com ${desp[0].nome.toLowerCase()}: ${brl(desp[0].valor)} (${desp[0].pct}% das despesas).` });
@@ -104,13 +108,15 @@ export function resumosDoMes(dados, mes) {
     const ticket = soma(lucros, x => x.r.cobrado) / entregues.length;
     frases.push({ tom: "neutro", texto: `${entregues.length} ${entregues.length === 1 ? "carro entregue" : "carros entregues"}, com valor médio de ${brl(ticket)} por serviço.` });
     const melhor = lucros.sort((a, b) => b.r.lucro - a.r.lucro)[0];
-    if (melhor && melhor.r.lucro > 0) frases.push({ tom: "bom", texto: `O serviço mais lucrativo foi ${melhor.o.carro}: ${brl(melhor.r.lucro)} de lucro.` });
+    if (melhor && melhor.r.lucro > 0) frases.push({ tom: "bom", texto: `O serviço que mais sobrou depois dos materiais foi ${melhor.o.carro}: ${brl(melhor.r.lucro)}.` });
   }
 
   const ar = aReceber(dados);
   if (ar.atrasado > 0) frases.push({ tom: "ruim", texto: `Tem ${brl(ar.atrasado)} em atraso para cobrar.` });
 
-  if (atual.entrou > 0 && atual.lucro < 0) frases.push({ tom: "ruim", texto: `Os gastos passaram do que entrou: prejuízo de ${brl(-atual.lucro)} até agora.` });
+  if (atual.entrou > 0 && atual.lucro < 0) frases.push(emAndamento
+    ? { tom: "neutro", texto: `Até agora saiu ${brl(-atual.lucro)} a mais do que entrou. O mês ainda não acabou: contas fixas costumam vir no começo.` }
+    : { tom: "ruim", texto: `Os gastos passaram do que entrou: prejuízo de ${brl(-atual.lucro)} no mês.` });
   else if (atual.entrou > 0) frases.push({ tom: "bom", texto: `Margem de ${pct(atual.lucro, atual.entrou)}%: de cada R$ 100 que entraram, sobraram R$ ${pct(atual.lucro, atual.entrou)}.` });
 
   return frases;

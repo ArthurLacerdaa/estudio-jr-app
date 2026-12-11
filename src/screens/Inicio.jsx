@@ -36,8 +36,8 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
 
       <section className="caixa">
         <button className="olho" onClick={alternar} aria-label={ver ? "Esconder valores" : "Mostrar valores"}>{ver ? <Eye size={20} /> : <EyeOff size={20} />}</button>
-        <span className="rot">Lucro do mês</span>
-        <div className="num grande">{v(m.lucro)}</div>
+        <span className="rot">Lucro do mês até hoje</span>
+        <div className="num grande" style={m.lucro < 0 && ver ? { color: "#ff8a85" } : undefined}>{v(m.lucro)}</div>
         <div className="linha">
           <div className="mini"><span className="rot">Entrou</span><span className="num" style={{ color: "#7ee0a6" }}>{v(m.entrou)}</span></div>
           <div className="mini"><span className="rot">Saiu</span><span className="num" style={{ color: "#ff8a85" }}>{v(m.saiu)}</span></div>
