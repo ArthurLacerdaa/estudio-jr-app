@@ -50,11 +50,11 @@ export function CampoFotos({ fotos, onMudar }) {
               {daEtapa.map(f => (
                 <div key={f.id || f.url} className="mini-foto">
                   <Foto f={f} alt={`Foto ${e.nome.toLowerCase()}`} />
-                  <button type="button" className="tirar" aria-label="Remover foto" onClick={() => onMudar(fotos.filter(x => x !== f))}><X size={14} /></button>
+                  <button type="button" className="tirar" aria-label="Remover foto" onClick={() => onMudar(atual => atual.filter(x => x.id !== f.id))}><X size={14} /></button>
                 </div>
               ))}
-              <BotaoAddFotos etapa={e.id} camera onAdicionar={novas => onMudar([...fotos, ...novas])}><Camera size={22} /><span>Câmera</span></BotaoAddFotos>
-              <BotaoAddFotos etapa={e.id} onAdicionar={novas => onMudar([...fotos, ...novas])}><ImagePlus size={22} /><span>Galeria</span></BotaoAddFotos>
+              <BotaoAddFotos etapa={e.id} camera onAdicionar={novas => onMudar(atual => [...atual, ...novas])}><Camera size={22} /><span>Câmera</span></BotaoAddFotos>
+              <BotaoAddFotos etapa={e.id} onAdicionar={novas => onMudar(atual => [...atual, ...novas])}><ImagePlus size={22} /><span>Galeria</span></BotaoAddFotos>
             </div>
           </div>
         );
@@ -73,7 +73,6 @@ export function Comparar({ antes, depois, onAbrir }) {
       <div className="comparar-linha" style={{ left: pos + "%" }}><span><ChevronLeft size={16} /><ChevronRight size={16} /></span></div>
       <span className="etq esq">ANTES</span><span className="etq dir">DEPOIS</span>
       <input type="range" min="0" max="100" value={pos} onChange={e => setPos(+e.target.value)} aria-label="Comparar antes e depois" />
-      {onAbrir && <button className="comparar-abrir" onClick={onAbrir}>Ver fotos</button>}
     </div>
   );
 }

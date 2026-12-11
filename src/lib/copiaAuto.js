@@ -12,9 +12,15 @@ import { exportarFotos } from "./fotos";
   Para restaurar: Ajustes → Restaurar → escolher o arquivo nessa pasta.
 */
 const PASTA = "EstudioJR";
-const ATUAL = `${PASTA}/estudiojr-copia-automatica.json`;
-const ANTERIOR = `${PASTA}/estudiojr-copia-automatica-anterior.json`;
 const CHAVE = "jr_copia_auto"; // quando foi a última cópia automática
+// Cada instalação usa nomes próprios: depois de reinstalar, o Android não deixa
+// mexer nos arquivos da instalação anterior (e assim eles ficam guardados).
+function nomes() {
+  let id = localStorage.getItem("jr_copia_id");
+  if (!id) { id = new Date().toISOString().slice(0, 10) + "-" + Math.random().toString(36).slice(2, 6); localStorage.setItem("jr_copia_id", id); }
+  const base = `${PASTA}/estudiojr-copia-automatica-${id}`;
+  return { ATUAL: `${base}.json`, ANTERIOR: `${base}-anterior.json`, TEMP: `${base}-gravando.json` };
+}
 
 export const ultimaCopiaAuto = () => localStorage.getItem(CHAVE);
 export const copiaAutoDisponivel = () => Capacitor.isNativePlatform();
@@ -39,10 +45,17 @@ export async function fazerCopiaAuto(dados) {
     if (!(await permissao())) return false;
     const fotos = await exportarFotos(dados.ordens);
     const texto = JSON.stringify({ ...dados, fotos, copiaAutomaticaEm: new Date().toISOString() });
-    // a cópia atual vira a anterior
-    try { await Filesystem.deleteFile({ path: ANTERIOR, directory: Directory.Documents }); } catch { /* não existia */ }
-    try { await Filesystem.rename({ from: ATUAL, to: ANTERIOR, directory: Directory.Documents, toDirectory: Directory.Documents }); } catch { /* primeira vez */ }
-    await Filesystem.writeFile({ path: ATUAL, data: texto, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
+    const { ATUAL, ANTERIOR, TEMP } = nomes();
+    const D = Directory.Documents;
+    const existe = async path => { try { await Filesystem.stat({ path, directory: D }); return true; } catch { return false; } };
+    // 1) grava num arquivo temporário; se falhar aqui, as cópias boas continuam intactas
+    await Filesystem.writeFile({ path: TEMP, data: texto, directory: D, encoding: Encoding.UTF8, recursive: true });
+    // 2) só depois de gravar: a atual vira a anterior e a nova vira a atual
+    if (await existe(ATUAL)) {
+      try { await Filesystem.deleteFile({ path: ANTERIOR, directory: D }); } catch { /* não existia */ }
+      await Filesystem.rename({ from: ATUAL, to: ANTERIOR, directory: D, toDirectory: D });
+    }
+    await Filesystem.rename({ from: TEMP, to: ATUAL, directory: D, toDirectory: D });
     localStorage.setItem(CHAVE, new Date().toISOString());
     return true;
   } catch (e) {

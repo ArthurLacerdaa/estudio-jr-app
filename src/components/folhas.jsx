@@ -38,7 +38,7 @@ export function FolhaLancamento({ inicial, ordens, lancamentos = [], onSalvar, o
   const set = (k, v) => setF(x => ({
     ...x, [k]: v,
     // marcou "Já recebi" num pagamento com data futura: o dinheiro entrou hoje
-    ...(k === "status" && v === "recebido" && x.data > hoje() ? { data: hoje() } : {}),
+    ...(k === "status" && v === "recebido" && x.status === "pendente" ? { data: hoje() } : {}),
   }));
   const rec = f.tipo === "receita";
   const ordem = ordens.find(o => o.id === f.ordemId);
@@ -105,7 +105,7 @@ export function FolhaLancamento({ inicial, ordens, lancamentos = [], onSalvar, o
         <input className="entrada" type="date" value={f.data} onChange={e => set("data", e.target.value)} />
       </Campo>
 
-      <button className="btn prim" disabled={!valor} onClick={salvar}>Salvar</button>
+      <button className="btn prim fixo" disabled={!valor} onClick={salvar}>Salvar</button>
       {editando && rec && inicial.status === "recebido" && inicial.ordemId && (
         <button className="btn" style={{ marginTop: 10 }} onClick={() => onRecibo(inicial)}><Receipt size={18} />Recibo deste pagamento</button>
       )}
@@ -115,32 +115,55 @@ export function FolhaLancamento({ inicial, ordens, lancamentos = [], onSalvar, o
 }
 
 /* ---------- ordem de serviço (um carro) ---------- */
-export function FolhaOrdem({ inicial, onSalvar, onFechar }) {
+export function FolhaOrdem({ inicial, ordens = [], onSalvar, onFechar }) {
   const editando = !!inicial?.id;
   const [f, setF] = useState(() => ({
-    carro: "", cliente: "", fone: "", descricao: "", servicos: ["Pintura"], status: "aguardando",
+    carro: "", placa: "", cliente: "", fone: "", descricao: "", servicos: ["Pintura"], status: "aguardando",
     entrada: hoje(), entrega: "", fotos: [],
     ...inicial, valor: mostrarValor(inicial?.valor),
     itens: (inicial?.itens || []).map(i => ({ ...i, valor: mostrarValor(i.valor) })),
   }));
   // itens do orçamento: a soma vira o valor combinado
+  // soma só itens com descrição; o valor combinado acompanha a soma, a não ser que tenha sido mudado à mão
+  const somar = itens => Math.round(itens.filter(i => i.desc.trim()).reduce((s, i) => s + lerValor(i.valor), 0) * 100) / 100;
   const mudarItens = itens => setF(x => {
-    const soma = itens.reduce((s, i) => s + lerValor(i.valor), 0);
-    return { ...x, itens, ...(soma > 0 ? { valor: mostrarValor(Math.round(soma * 100) / 100) } : {}) };
+    const antes = somar(x.itens), depois = somar(itens);
+    const acompanha = !lerValor(x.valor) || Math.abs(lerValor(x.valor) - antes) < 0.01;
+    return { ...x, itens, ...(acompanha && depois !== antes ? { valor: depois > 0 ? mostrarValor(depois) : "" } : {}) };
   });
-  const somaItens = f.itens.reduce((s, i) => s + lerValor(i.valor), 0);
+  const somaItens = somar(f.itens);
   const [pagamento, setPagamento] = useState("entrega");
   const originais = useRef(new Set((inicial?.fotos || []).map(x => x.id)));
   // fechar sem salvar: apaga as fotos novas; salvar: apaga as que foram tiradas
-  const cancelar = () => { apagarFotos(f.fotos.filter(x => x.id && !originais.current.has(x.id)).map(x => x.id)).catch(() => {}); onFechar(); };
+  const salvou = useRef(false);
+  const fotosAtuais = useRef(f.fotos);
+  fotosAtuais.current = f.fotos;
+  useEffect(() => () => {
+    if (!salvou.current) apagarFotos(fotosAtuais.current.filter(x => x.id && !originais.current.has(x.id)).map(x => x.id)).catch(() => {});
+  }, []);
+  const cancelar = onFechar;
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const valor = lerValor(f.valor);
+  // cliente que volta: ao escolher um nome (ou placa) já usado, preenche o resto que estiver vazio
+  const clientes = [...new Map(ordens.filter(o => o.cliente).map(o => [o.cliente, o])).values()];
+  const anteriores = ordens.filter(o => o.id !== f.id);
+  const aoMudarCliente = v => {
+    const o = anteriores.find(x => x.cliente === v);
+    setF(x => ({ ...x, cliente: v, ...(o && !x.fone ? { fone: o.fone || "" } : {}) }));
+  };
+  const aoMudarPlaca = v => {
+    const placa = v.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 8);
+    const o = placa.length >= 7 && anteriores.find(x => (x.placa || "").replace(/-/g, "") === placa.replace(/-/g, ""));
+    setF(x => ({ ...x, placa, ...(o ? { carro: x.carro || o.carro, cliente: x.cliente || o.cliente, fone: x.fone || o.fone || "" } : {}) }));
+  };
+  const jaVeio = f.cliente && anteriores.filter(o => o.cliente === f.cliente).length;
 
   const salvar = () => {
+    salvou.current = true;
     const ficam = new Set(f.fotos.map(x => x.id));
     apagarFotos([...originais.current].filter(id => id && !ficam.has(id))).catch(() => {});
     const itens = f.itens.filter(i => i.desc.trim()).map(i => ({ desc: i.desc.trim(), valor: lerValor(i.valor) || null }));
-    const ordem = { ...f, itens, id: f.id || novoId(), carro: f.carro.trim(), cliente: f.cliente.trim(), valor: valor || null, entrega: f.entrega || null,
+    const ordem = { ...f, itens, id: f.id || novoId(), carro: f.carro.trim(), cliente: f.cliente.trim(), valor: valor || null, entrega: f.entrega || null, placa: (f.placa || "").trim(),
       entregueEm: f.status === "entregue" ? (f.entregueEm || hoje()) : null };
     const novos = [];
     if (!editando && valor && pagamento !== "entrega") {
@@ -153,13 +176,20 @@ export function FolhaOrdem({ inicial, onSalvar, onFechar }) {
 
   return (
     <Folha titulo={editando ? "Editar serviço" : "Novo serviço"} onFechar={cancelar}>
-      <Campo rotulo="Carro">
-        <input className="entrada" value={f.carro} onChange={e => set("carro", e.target.value)} placeholder="Ex.: Civic prata 2019" autoFocus={!editando} />
-      </Campo>
+      <div className="duas carro-placa">
+        <Campo rotulo="Carro">
+          <input className="entrada" value={f.carro} onChange={e => set("carro", e.target.value)} placeholder="Ex.: Civic prata 2019" autoFocus={!editando} />
+        </Campo>
+        <Campo rotulo="Placa"><input className="entrada" value={f.placa || ""} onChange={e => aoMudarPlaca(e.target.value)} placeholder="ABC1D23" autoCapitalize="characters" /></Campo>
+      </div>
       <div className="duas">
-        <Campo rotulo="Cliente"><input className="entrada" value={f.cliente} onChange={e => set("cliente", e.target.value)} placeholder="Nome" /></Campo>
+        <Campo rotulo="Cliente">
+          <input className="entrada" list="lista-clientes" value={f.cliente} onChange={e => aoMudarCliente(e.target.value)} placeholder="Nome" />
+          <datalist id="lista-clientes">{clientes.map(o => <option key={o.cliente} value={o.cliente} />)}</datalist>
+        </Campo>
         <Campo rotulo="WhatsApp"><input className="entrada" inputMode="tel" value={f.fone} onChange={e => set("fone", e.target.value)} placeholder="(00) 00000-0000" /></Campo>
       </div>
+      {jaVeio > 0 && !editando && <p className="dica-cliente">Cliente que volta: já fez {jaVeio} {jaVeio === 1 ? "serviço" : "serviços"} aqui.</p>}
       <Campo rotulo="Serviços"><Opcoes multi valor={f.servicos} opcoes={CAT_SERV} onMudar={v => set("servicos", v)} /></Campo>
       <Campo rotulo="O que vai ser feito (opcional)">
         <textarea className="entrada" value={f.descricao} onChange={e => set("descricao", e.target.value)} placeholder="Ex.: Reparo no para-choque e pintura da porta" />
@@ -198,9 +228,9 @@ export function FolhaOrdem({ inicial, onSalvar, onFechar }) {
         <Campo rotulo="Previsão de entrega"><input className="entrada" type="date" value={f.entrega || ""} onChange={e => set("entrega", e.target.value)} /></Campo>
       </div>
       {editando && <Campo rotulo="Situação"><Opcoes valor={f.status} opcoes={STATUS} onMudar={v => set("status", v)} /></Campo>}
-      <Campo rotulo="Fotos"><CampoFotos fotos={f.fotos} onMudar={v => set("fotos", v)} /></Campo>
+      <Campo rotulo="Fotos"><CampoFotos fotos={f.fotos} onMudar={fn => setF(x => ({ ...x, fotos: fn(x.fotos) }))} /></Campo>
 
-      <button className="btn prim" disabled={!f.carro.trim()} onClick={salvar}>{editando ? "Salvar" : "Criar serviço"}</button>
+      <button className="btn prim fixo" disabled={!f.carro.trim()} onClick={salvar}>{editando ? "Salvar" : "Criar serviço"}</button>
     </Folha>
   );
 }
@@ -226,8 +256,10 @@ export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer
       </div>
       <Campo rotulo="CNPJ ou CPF"><input className="entrada" value={of.documento} onChange={e => setO("documento", e.target.value)} placeholder="Opcional" /></Campo>
       <Campo rotulo="Endereço"><input className="entrada" value={of.endereco} onChange={e => setO("endereco", e.target.value)} placeholder="Opcional" /></Campo>
+      <Campo rotulo="Chave Pix"><input className="entrada" value={of.pix || ""} onChange={e => setO("pix", e.target.value)} placeholder="Opcional: sai nas mensagens e nos PDFs" /></Campo>
+      <Campo rotulo="Garantia (sai no recibo)"><input className="entrada" value={of.garantia || ""} onChange={e => setO("garantia", e.target.value)} placeholder="Ex.: 6 meses na pintura" /></Campo>
       <Campo rotulo="Assinatura (sai no orçamento e no recibo)"><CampoAssinatura valor={of.assinatura} onMudar={v => { setO("assinatura", v); onMudar({ oficina: { ...dados.oficina, assinatura: v } }); }} /></Campo>
-      <button className="btn escuro" onClick={salvar}>Salvar ajustes</button>
+      <button className="btn escuro fixo" onClick={salvar}>Salvar ajustes</button>
 
       <div className="secao"><h2>Cópia de segurança</h2></div>
       <p className="medio" style={{ fontSize: 14, lineHeight: 1.45, marginBottom: 12 }}>
@@ -249,7 +281,7 @@ export function FolhaAjustes({ dados, onMudar, onBackup, onRestaurar, onDesfazer
       </div>
       {temAnterior && <button className="btn" style={{ marginTop: 10 }} onClick={onDesfazer}><Undo2 size={18} />Desfazer a última restauração</button>}
       {uso != null && <p className="uso">Espaço usado no celular (dados e fotos): {(uso / 1048576).toFixed(1).replace(".", ",")} MB</p>}
-      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estudio JR · versão 2.2</p>
+      <p className="suave" style={{ textAlign: "center", fontSize: 13, marginTop: 22 }}>Estúdio JR · versão 2.3</p>
     </Folha>
   );
 }

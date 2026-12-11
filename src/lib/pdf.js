@@ -43,11 +43,12 @@ function ate999(n) {
 function inteiro(n) {
   if (n === 0) return "zero";
   const mi = Math.floor(n / 1e6), mil = Math.floor((n % 1e6) / 1000), resto = n % 1000, partes = [];
-  if (mi) partes.push(mi === 1 ? "um milhão" : ate999(mi) + " milhões");
-  if (mil) partes.push(mil === 1 ? "mil" : ate999(mil) + " mil");
-  if (resto) partes.push(ate999(resto));
-  // "mil e cem", "mil e vinte", mas "mil duzentos e trinta"
-  if (partes.length > 1 && resto && (resto < 100 || resto % 100 === 0)) return partes.slice(0, -1).join(" ") + " e " + partes.at(-1);
+  let ultimo = 0; // valor do último grupo (para decidir o "e")
+  if (mi) { partes.push(mi === 1 ? "um milhão" : ate999(mi) + " milhões"); ultimo = mi; }
+  if (mil) { partes.push(mil === 1 ? "mil" : ate999(mil) + " mil"); ultimo = mil; }
+  if (resto) { partes.push(ate999(resto)); ultimo = resto; }
+  // "mil e cem", "um milhão e quinhentos mil", mas "mil duzentos e trinta"
+  if (partes.length > 1 && (ultimo < 100 || ultimo % 100 === 0)) return partes.slice(0, -1).join(" ") + " e " + partes.at(-1);
   return partes.join(" ");
 }
 export function porExtenso(valor) {
@@ -82,7 +83,7 @@ function timbre(doc, oficina, logo) {
     let xNome = M;
     if (logo) { doc.addImage(logo.data, "JPEG", M, 10, 28, 28 * logo.ratio); xNome = M + 33; }
     doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.setTextColor(...ESCURO);
-    doc.text(pdfTxt(oficina.nome || "Estudio JR"), xNome, 20);
+    doc.text(pdfTxt(doc.splitTextToSize(oficina.nome || "Estúdio JR", 95)[0]), xNome, 20);
     doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...VERMELHO);
     doc.text(pdfTxt((oficina.subtitulo || "Pintura & Funilaria").toUpperCase()), xNome, 25.5, { charSpace: 0.6 });
     // contatos à direita
@@ -99,7 +100,7 @@ function timbre(doc, oficina, logo) {
     // rodapé
     doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.line(M, 281, DIR, 281);
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.8); doc.setTextColor(...CINZA);
-    const rod = [oficina.nome || "Estudio JR", oficina.endereco, oficina.telefone && fmtFone(oficina.telefone)].filter(Boolean).join("  •  ");
+    const rod = [oficina.nome || "Estúdio JR", oficina.endereco, oficina.telefone && fmtFone(oficina.telefone)].filter(Boolean).join("  •  ");
     doc.text(pdfTxt(doc.splitTextToSize(rod, 140)[0]), M, 286);
     doc.text(`Página ${p} de ${total}`, DIR, 286, { align: "right" });
     doc.setFillColor(...ESCURO); doc.rect(0, 293, 210, 0.8, "F");
@@ -147,7 +148,7 @@ function blocoCliente(doc, y, ordem) {
   const c1 = M + 7, c2 = M + 95;
   rotulo(doc, "Cliente", c1, y + 7); valorTxt(doc, ordem.cliente, c1, y + 12.5, 82);
   rotulo(doc, "Telefone", c2, y + 7); valorTxt(doc, fmtFone(ordem.fone), c2, y + 12.5, 70);
-  rotulo(doc, "Veículo", c1, y + 19); valorTxt(doc, ordem.carro, c1, y + 24.2, 82);
+  rotulo(doc, "Veículo", c1, y + 19); valorTxt(doc, [ordem.carro, ordem.placa].filter(Boolean).join(" · "), c1, y + 24.2, 82);
   rotulo(doc, "Serviços", c2, y + 19);
   valorTxt(doc, ordem.servicos?.length ? new Intl.ListFormat("pt-BR").format(ordem.servicos) : "", c2, y + 24.2, 70);
   return y + 35;
@@ -241,7 +242,7 @@ const nomeArquivo = (tipo, ordem) =>
 export async function gerarOrcamento(ordem, oficina) {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const logo = await logoJpeg().catch(() => null);
-  const nomeOf = oficina.nome || "Estudio JR";
+  const nomeOf = oficina.nome || "Estúdio JR";
   let y = titulo(doc, "ORÇAMENTO", [["Nº OS", numeroDe(ordem)], ["Emissão", fmtData(hoje())], ["Válido até", fmtData(somarDias(hoje(), 15))]]);
   y = blocoCliente(doc, y, ordem);
 
@@ -253,12 +254,13 @@ export async function gerarOrcamento(ordem, oficina) {
   }
 
   const itens = (ordem.itens || []).filter(i => i.desc);
-  const linhas = itens.length
-    ? itens.map((i, k) => [String(k + 1).padStart(2, "0"), i.desc, i.valor ? brl(i.valor) : "—"])
-    : (ordem.servicos?.length ? ordem.servicos : ["Serviço"]).map((s, k) => [String(k + 1).padStart(2, "0"), s, ""]);
   y = caber(doc, y, 20);
-  y = secao(doc, y, "Itens");
-  y = tabela(doc, y, [{ titulo: "Nº", larg: 14, suave: true }, { titulo: "Descrição", larg: W - 14 - 40 }, { titulo: "Valor", larg: 40, alinhar: "right" }], linhas);
+  y = secao(doc, y, itens.length ? "Itens" : "Serviços");
+  y = itens.length
+    ? tabela(doc, y, [{ titulo: "Nº", larg: 14, suave: true }, { titulo: "Descrição", larg: W - 14 - 40 }, { titulo: "Valor", larg: 40, alinhar: "right" }],
+      itens.map((i, k) => [String(k + 1).padStart(2, "0"), i.desc, i.valor ? brl(i.valor) : "incluso"]))
+    : tabela(doc, y, [{ titulo: "Nº", larg: 14, suave: true }, { titulo: "Serviço", larg: W - 14 }],
+      (ordem.servicos?.length ? ordem.servicos : ["Serviço"]).map((s, k) => [String(k + 1).padStart(2, "0"), s]));
   y += 6;
 
   const soma = itens.reduce((s, i) => s + (i.valor || 0), 0);
@@ -282,6 +284,7 @@ export async function gerarOrcamento(ordem, oficina) {
     `Orçamento válido por 15 dias, até ${fmtDataLonga(somarDias(hoje(), 15))}.`,
     "Valores sujeitos a alteração caso sejam encontrados danos ocultos durante o serviço.",
     "O serviço começa após a aprovação deste orçamento.",
+    oficina.pix && `Pagamento via Pix: ${oficina.pix}.`,
   ].filter(Boolean);
   notas.forEach(n => {
     for (const l of doc.splitTextToSize(n, W - 5)) { y = caber(doc, y, 4.8); doc.setFillColor(...VERMELHO); doc.circle(M + 1, y - 1.2, 0.7, "F"); doc.text(l, M + 4, y); y += 4.8; }
@@ -300,8 +303,10 @@ export async function gerarRecibo(ordem, lancamentos, oficina, lanc = null) {
   const pagos = lanc ? [lanc] : r.ligados.filter(l => l.tipo === "receita" && l.status === "recebido").sort((a, b) => a.data.localeCompare(b.data));
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const logo = await logoJpeg().catch(() => null);
-  const nomeOf = oficina.nome || "Estudio JR";
-  const numero = numeroDe(ordem) + (lanc ? "-" + String(lanc.id).slice(-3) : "");
+  const nomeOf = oficina.nome || "Estúdio JR";
+  // recibo de um pagamento: "0012-2" = 2º pagamento recebido do serviço
+  const ordemPag = lanc ? r0.ligados.filter(l => l.tipo === "receita" && l.status === "recebido").sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id).findIndex(l => l.id === lanc.id) + 1 : 0;
+  const numero = numeroDe(ordem) + (ordemPag ? "-" + ordemPag : "");
   let y = titulo(doc, "RECIBO", [["Nº", numero], ["Emissão", fmtData(hoje())]]);
   y = blocoCliente(doc, y, ordem);
 
@@ -329,11 +334,16 @@ export async function gerarRecibo(ordem, lancamentos, oficina, lanc = null) {
   if (!lanc && r.aReceber > 0) {
     y = caber(doc, y, 8);
     doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...VERMELHO);
-    doc.text(pdfTxt(`Saldo restante: ${brl(r.aReceber)}`), DIR, y, { align: "right" }); y += 8;
+    doc.text(pdfTxt(`Saldo restante: ${brl(r.aReceber)}`), DIR, y, { align: "right" }); y += 5;
+    if (oficina.pix) { doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text(pdfTxt(`Pix: ${oficina.pix}`), DIR, y, { align: "right" }); }
+    y += 6;
   }
-  y = caber(doc, y, 8);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...CINZA);
-  doc.text(`Emitido em ${fmtDataLonga(hoje())}.`, M, y + 4);
+  if (oficina.garantia) {
+    y = caber(doc, y, 14);
+    y = secao(doc, y, "Garantia");
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...ESCURO);
+    for (const l of doc.splitTextToSize(pdfTxt(oficina.garantia), W)) { y = caber(doc, y, 5); doc.text(l, M, y); y += 5; }
+  }
 
   const ass = await imagemAssinatura(oficina.assinatura);
   assinaturas(doc, y, [[nomeOf, oficina.documento ? `CNPJ/CPF ${oficina.documento}` : "Responsável", ass]]);

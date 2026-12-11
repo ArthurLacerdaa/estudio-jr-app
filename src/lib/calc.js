@@ -1,7 +1,8 @@
 import { hoje, mesDe, mudarMes, pct, brl, nomeMes } from "./format";
 import { CAT_SERV, CAT_DESP } from "./store";
 
-const soma = (lista, f = l => l.valor) => lista.reduce((s, l) => s + f(l), 0);
+const cent = v => Math.round(v * 100) / 100; // evita sobra de 0,0000001 nas contas
+const soma = (lista, f = l => l.valor) => cent(lista.reduce((s, l) => s + f(l), 0));
 
 // Resumo financeiro de uma ordem de serviço
 export function resumoOrdem(ordem, lancamentos) {
@@ -9,15 +10,15 @@ export function resumoOrdem(ordem, lancamentos) {
   const receitas = ligados.filter(l => l.tipo === "receita");
   const recebido = soma(receitas.filter(l => l.status === "recebido"));
   const pendente = soma(receitas.filter(l => l.status === "pendente"));
-  const lancado = recebido + pendente;
-  const naoLancado = ordem.valor ? Math.max(0, ordem.valor - lancado) : 0;
+  const lancado = cent(recebido + pendente);
+  const naoLancado = ordem.valor ? Math.max(0, cent(ordem.valor - lancado)) : 0;
   const gastos = soma(ligados.filter(l => l.tipo === "despesa"));
   const cobrado = Math.max(ordem.valor || 0, lancado);
   return {
     ligados, recebido, gastos, cobrado,
-    aReceber: pendente + naoLancado,
+    aReceber: cent(pendente + naoLancado),
     naoLancado,
-    lucro: cobrado - gastos,
+    lucro: cent(cobrado - gastos),
     quitado: cobrado > 0 && pendente + naoLancado === 0,
   };
 }
@@ -126,4 +127,14 @@ export function porForma(lancs) {
   const mapa = {};
   for (const l of lista) { const k = nomeForma(l.forma) || "Não informado"; mapa[k] = (mapa[k] || 0) + l.valor; }
   return Object.entries(mapa).map(([nome, valor]) => ({ nome, valor, pct: pct(valor, total) })).sort((a, b) => b.valor - a.valor);
+}
+
+// Selo de prazo: "entrega hoje", "atrasado 2 dias", "entrega 15 dez"
+export function prazo(o) {
+  if (o.status === "entregue" || !o.entrega) return null;
+  const dias = Math.round((new Date(o.entrega + "T12:00") - new Date(hoje() + "T12:00")) / 864e5);
+  if (dias < 0) return { texto: `atrasado ${-dias} ${dias === -1 ? "dia" : "dias"}`, tom: "atrasado" };
+  if (dias === 0) return { texto: "entrega hoje", tom: "hoje" };
+  if (dias === 1) return { texto: "entrega amanhã", tom: "hoje" };
+  return { texto: `entrega ${new Date(o.entrega + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "")}`, tom: "" };
 }

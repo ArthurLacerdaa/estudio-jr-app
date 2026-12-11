@@ -59,6 +59,11 @@ export async function lerFoto(id) {
 }
 
 export async function apagarFotos(ids) {
+  try {
+    const guardado = JSON.parse(localStorage.getItem("jr_antes_restaurar") || "null");
+    const usadas = new Set((guardado?.ordens || []).flatMap(o => (o.fotos || []).map(f => f.id)));
+    ids = ids.filter(id => !usadas.has(id));
+  } catch { /* sem dados guardados */ }
   if (!ids.length) return;
   await operar("readwrite", s => { ids.forEach(id => s.delete(id)); });
   ids.forEach(id => cache.delete(id));

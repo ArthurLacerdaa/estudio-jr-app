@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Eye, EyeOff, Settings, ChevronRight, ShieldCheck, Wrench } from "lucide-react";
+import { Eye, EyeOff, Settings, ChevronRight, ShieldCheck, Wrench, CircleCheck } from "lucide-react";
 import logo from "../assets/logo.png";
 import { aReceber, doMes } from "../lib/calc";
 import { brl, mesAtual, nomeMes, fmtData, pct, hoje, somarDias } from "../lib/format";
 import { Etiqueta } from "../components/ui";
 import { CapaOrdem } from "../components/fotos";
+import { SeloPrazo } from "./Servicos";
 
 const saudacao = () => {
   const h = new Date().getHours();
@@ -16,8 +17,10 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
   const alternar = () => { localStorage.setItem("jr_ocultar", ver ? "1" : "0"); setVer(!ver); };
   const m = doMes(dados, mesAtual());
   const ar = aReceber(dados);
+  // primeiro o que sai antes: prazo de entrega mais perto; sem prazo vai para o fim
   const naOficina = dados.ordens.filter(o => o.status !== "entregue")
-    .sort((a, b) => ["pronto", "andamento", "aguardando"].indexOf(a.status) - ["pronto", "andamento", "aguardando"].indexOf(b.status));
+    .sort((a, b) => (a.entrega || "9999").localeCompare(b.entrega || "9999") ||
+      ["pronto", "andamento", "aguardando"].indexOf(a.status) - ["pronto", "andamento", "aguardando"].indexOf(b.status));
   const progresso = Math.min(100, pct(m.entrou, dados.meta));
   const v = x => (ver ? brl(x) : "R$ •••••");
   const semBackup = dados.lancamentos.length + dados.ordens.length > 0 &&
@@ -26,7 +29,7 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
   return (
     <div className="tela">
       <header className="topo">
-        <div className="logo"><img src={logo} alt="Estudio JR" /></div>
+        <div className="logo"><img src={logo} alt="Estúdio JR" /></div>
         <h1>{saudacao()}<span className="sub">{nomeMes(mesAtual())}</span></h1>
         <button className="icone-btn" onClick={onAjustes} aria-label="Ajustes"><Settings size={20} /></button>
       </header>
@@ -51,13 +54,13 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
       )}
 
       <div className="secao"><h2>A receber</h2>{ar.itens.length > 0 && <button onClick={() => irPara("caixa", "receber")}>Ver tudo</button>}</div>
-      <section className="card receber">
+      <section className={"card receber" + (ar.itens.length ? "" : " zerado")}>
         <div className="topo-r">
           <div>
             {ar.itens.length ? <span className="rot">Para cobrar</span> : null}
-            <div className="num grande ambar">{v(ar.cobrar)}</div>
+            <div className={"num grande " + (ar.itens.length ? "ambar" : "verde")}>{v(ar.cobrar)}</div>
             <span className="previsto">
-              {!ar.itens.length ? "Ninguém te devendo. 👌"
+              {!ar.itens.length ? <span className="vazio-ok"><CircleCheck size={18} />Ninguém te devendo</span>
                 : ar.previsto > 0 ? `+ ${v(ar.previsto)} previsto dos carros na oficina` : `${ar.itens.length} ${ar.itens.length === 1 ? "pagamento" : "pagamentos"} em aberto`}
             </span>
           </div>
@@ -81,7 +84,7 @@ export default function Inicio({ dados, abrirOrdem, irPara, onAjustes, onBackup 
           {naOficina.map(o => (
             <button key={o.id} className="mini-ordem" onClick={() => abrirOrdem(o.id)}>
               <div className="foto"><CapaOrdem ordem={o} /></div>
-              <div className="txt"><b>{o.carro}</b><Etiqueta status={o.status} /></div>
+              <div className="txt"><b>{o.carro}</b><Etiqueta status={o.status} /><SeloPrazo o={o} /></div>
             </button>
           ))}
         </div>
